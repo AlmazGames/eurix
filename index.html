@@ -242,7 +242,7 @@ function cleanUrl(u) { return u.trim().replace(/\/+$/, ""); }
 
 function askOnce(text) {
   var ctrl = new AbortController();
-  var timer = setTimeout(function () { ctrl.abort(); }, 25000);
+  var timer = setTimeout(function () { ctrl.abort(); }, 90000);
   return fetch(apiUrl + "/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -256,12 +256,17 @@ function askOnce(text) {
 }
 
 function askModel(text, onWake, tries) {
-  tries = tries || 4;
-  return askOnce(text).catch(function (e) {
-    if (tries <= 1) throw e;
-    if (onWake) onWake();
-    return sleep(3000).then(function () { return askModel(text, onWake, tries - 1); });
-  });
+  var wt = onWake ? setTimeout(onWake, 8000) : null;
+  var left = tries || 3;
+  function attempt() {
+    return askOnce(text).catch(function (e) {
+      left -= 1;
+      if (left <= 0) throw e;
+      return sleep(3000).then(attempt);
+    });
+  }
+  return attempt().then(function (d) { clearTimeout(wt); return d; },
+                        function (e) { clearTimeout(wt); throw e; });
 }
 
 $("apiSave").addEventListener("click", function () {
@@ -295,7 +300,7 @@ function send(text) {
   }
 
   busy = true; sendBtn.disabled = true;
-  askModel(text, function () { bot.text = "Просыпаюсь, подожди минуту..."; renderMessages(); }).then(function (d) {
+  askModel(text, function () { bot.text = "Думаю, это может занять до минуты..."; renderMessages(); }).then(function (d) {
     if (d.pre) {
       bot.text = d.pre; renderMessages();
       return sleep(2000).then(function () { return d; });
