@@ -1,4 +1,7 @@
-import os, re, pickle
+import os
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+import re, pickle
 import numpy as np
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
@@ -71,6 +74,48 @@ class Net:
         x = self.ln(x[-1:], "ln")
         return self.lin(x, "head")[0]
 
+    def new_cache(self):
+        return [[None, None] for _ in range(self.n_layer)]
+
+    def step_logits(self, tok, pos, cache):
+        """Один новый символ: пересчитывается только он, остальное берётся из кэша."""
+        x = self.w["tok.weight"][tok] + self.w["pos.weight"][pos]
+        C = x.shape[0]
+        hs = C // self.n_head
+        for i in range(self.n_layer):
+            p = "blocks." + str(i)
+            h = self.ln(x[None, :], p + ".ln1")
+            qkv = self.lin(h, p + ".attn.qkv")[0]
+            q = qkv[:C].reshape(self.n_head, hs)
+            kn = qkv[C:2 * C].reshape(self.n_head, 1, hs)
+            vn = qkv[2 * C:].reshape(self.n_head, 1, hs)
+            if cache[i][0] is None:
+                cache[i][0], cache[i][1] = kn, vn
+            else:
+                cache[i][0] = np.concatenate([cache[i][0], kn], axis=1)
+                cache[i][1] = np.concatenate([cache[i][1], vn], axis=1)
+            K, V = cache[i]
+            s = (K @ q[:, :, None])[:, :, 0] / np.sqrt(hs)
+            a = softmax(s)
+            o = (a[:, None, :] @ V)[:, 0, :].reshape(C)
+            x = x + self.lin(o[None, :], p + ".attn.proj")[0]
+            h = self.ln(x[None, :], p + ".ln2")
+            x = x + self.lin(gelu(self.lin(h, p + ".ff.0")), p + ".ff.2")[0]
+        x = self.ln(x[None, :], "ln")
+        return self.lin(x, "head")[0]
+
+    def next_logits(self, ids, cache, limit):
+        """Пока всё влезает в окно, считаем быстро с кэшем; потом как раньше по последнему окну."""
+        n = len(ids)
+        if n > limit:
+            return self.last_logits(ids[-limit:])
+        if cache[0][0] is None:
+            lg = None
+            for pos in range(n):
+                lg = self.step_logits(ids[pos], pos, cache)
+            return lg
+        return self.step_logits(ids[-1], n - 1, cache)
+
 
 class Chat(Net):
     def norm(self, q):
@@ -82,8 +127,9 @@ class Chat(Net):
     def reply(self, question, temp=0.3, max_new=400):
         ids = self.encode("Q: " + self.norm(question) + "\nA:")
         out = ""
+        cache = self.new_cache()
         for _ in range(max_new):
-            p = softmax(self.last_logits(ids[-128:]) / temp)
+            p = softmax(self.next_logits(ids, cache, 128) / temp)
             nxt = int(np.random.choice(len(p), p=p))
             ids.append(nxt)
             ch = self.chars[nxt]
@@ -97,8 +143,9 @@ class MathNet(Net):
     def gen(self, prompt, n):
         ids = self.encode(prompt)
         out = ""
+        cache = self.new_cache()
         for _ in range(n):
-            nxt = int(np.argmax(self.last_logits(ids)))
+            nxt = int(np.argmax(self.next_logits(ids, cache, 32)))
             ids.append(nxt)
             out += self.chars[nxt]
         return out
