@@ -1,399 +1,308 @@
-import os
-for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ.setdefault(_v, "1")
-import re, pickle
-import numpy as np
-from flask import Flask, request, jsonify, send_from_directory
-from flask_cors import CORS
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eurix</title>
+<style>
+:root{--bg:#fff;--surface:#f4f6f8;--hover:#ebeff3;--border:#e5e7eb;--text:#111827;--muted:#6b7280;--accent:#2563eb;--soft:#eff6ff;--accb:#93c5fd}
+html,body,div,span,button,textarea,input,header,main,aside,form,p,label{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;display:flex;justify-content:center}
+.app{width:100%;max-width:480px;height:100dvh;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.topbar{position:relative;z-index:25;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}
+.left{display:flex;align-items:center;gap:4px}
+.icon-btn{width:38px;height:38px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.icon-btn:active{transform:scale(.95)}
+.picker{position:relative}
+.models-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border-radius:10px;border:none;background:transparent;color:var(--text);font-size:15px;font-weight:600;cursor:pointer}
+.models-btn:active{background:var(--surface)}
+.chev{display:inline-flex;transition:transform .2s}
+.picker.open .chev{transform:rotate(180deg)}
+.menu{position:absolute;top:calc(100% + 6px);left:0;width:240px;padding:6px;border-radius:14px;background:var(--bg);border:1px solid var(--border);box-shadow:0 12px 30px rgba(0,0,0,.08);opacity:0;visibility:hidden;transform:translateY(-5px);transition:opacity .15s,transform .15s,visibility .15s;z-index:35}
+.picker.open .menu{opacity:1;visibility:visible;transform:none}
+.opt{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--text);font-size:14px;font-weight:600;text-align:left}
+.opt.active{background:var(--soft);border-color:var(--accb);color:#1d4ed8;cursor:pointer}
+.opt.soon{color:var(--muted);font-weight:500;cursor:default}
+.opt small{font-size:11.5px;color:var(--muted);font-weight:400}
+.check{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:var(--accent);color:#fff}
+.backdrop{position:fixed;inset:0;background:rgba(15,23,42,.28);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;z-index:40}
+.backdrop.open{opacity:1;visibility:visible}
+.drawer{position:fixed;top:0;left:0;width:min(300px,82vw);height:100dvh;background:var(--bg);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .22s;z-index:50;display:flex;flex-direction:column;padding:14px 12px}
+.drawer.open{transform:none}
+.dhead{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 12px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.dtitle{font-size:14px;font-weight:700}
+.dnew{padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer}
+.list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 10px;border-radius:11px;cursor:pointer}
+.item:active{background:var(--surface)}
+.item.active{background:var(--soft);color:#1d4ed8;font-weight:600}
+.item-title{flex:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rename-input{flex:1;min-width:0;padding:4px 8px;font-size:13.5px;font-family:inherit;border:1px solid var(--accent);border-radius:8px;outline:none}
+.rename-btn{width:26px;height:26px;border-radius:8px;border:none;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.stage{flex:1;position:relative;display:flex;flex-direction:column;min-height:0}
+.fade{position:sticky;top:0;height:44px;margin-bottom:-44px;background:linear-gradient(to bottom,#fff 0%,rgba(255,255,255,.88) 45%,rgba(255,255,255,0) 100%);pointer-events:none;z-index:10}
+.chat{flex:1;overflow-y:auto;padding:16px 16px 24px;display:flex;flex-direction:column;gap:18px}
+.msg{font-size:15px;line-height:1.55;word-wrap:break-word;white-space:pre-wrap;animation:in .16s ease}
+@keyframes in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.msg.user{align-self:flex-end;max-width:82%;padding:10px 14px;border-radius:18px;background:var(--surface)}
+.msg.bot{align-self:flex-start;width:100%;color:#0f172a}
+.msg.bot.wait{color:var(--muted)}
+.down{position:absolute;right:16px;bottom:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:rgba(255,255,255,.96);color:var(--text);box-shadow:0 4px 14px rgba(0,0,0,.08);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;z-index:15}
+.down.visible{opacity:1;visibility:visible}
+.cwrap{position:relative;z-index:20;padding:8px 14px 14px;background:#fff}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:7px 7px 7px 14px;border-radius:22px;background:var(--surface);border:1px solid var(--border)}
+.composer:focus-within{background:#fff;border-color:#cbd5e1}
+.input{flex:1;border:none;outline:none;background:transparent;color:var(--text);font-family:inherit;font-size:15px;line-height:1.4;max-height:120px;resize:none;padding:5px 0}
+.input::placeholder{color:var(--muted)}
+.send{width:36px;height:36px;border-radius:50%;border:none;background:#e2e6ec;color:#111827;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.send.has-text{background:#3b82f6;color:#000}
+.send:disabled{opacity:.6}
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-W6, M3 = 6, 3
-SHOW_FIX_NOTE = True  # False - не показывать пометку, когда код поправил имя
-FIX_NOTE = "  (нейросеть ошиблась, поправил код)"
+@media (min-width:900px){
+  .app{max-width:820px}
+  .msg{font-size:16px}
+  .msg.user{max-width:75%}
+}
+</style>
+</head>
+<body>
+<div class="backdrop" id="backdrop"></div>
 
+<aside class="drawer" id="drawer">
+  <div class="dhead"><span class="dtitle">Чаты</span><button class="dnew" id="dnew" type="button">+ Новый</button></div>
+  <div class="list" id="list"></div>
+</aside>
 
-def erf(x):
-    s = np.sign(x)
-    a = np.abs(x)
-    t = 1.0 / (1.0 + 0.3275911 * a)
-    poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t
-             - 0.284496736) * t + 0.254829592) * t
-    return s * (1.0 - poly * np.exp(-a * a))
+<div class="app">
+  <header class="topbar">
+    <div class="left">
+      <button class="icon-btn" id="burger" type="button" aria-label="Чаты">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="picker" id="picker">
+        <button class="models-btn" id="modelsBtn" type="button"><span>Eurix</span>
+          <span class="chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+        </button>
+        <div class="menu">
+          <div class="opt active"><span>Ferrumein 0.2.9</span><span class="check">✓</span></div>
+          <div class="opt soon"><span>Cobalt</span><small>скоро</small></div>
+          <div class="opt soon"><span>Zinc</span><small>скоро</small></div>
+          <div class="opt soon"><span>Silver</span><small>скоро</small></div>
+          <div class="opt soon"><span>Tungsten</span><small>скоро</small></div>
+        </div>
+      </div>
+    </div>
+    <button class="icon-btn" id="newChat" type="button" aria-label="Новый чат">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    </button>
+  </header>
 
+  <div class="stage">
+    <div class="fade"></div>
+    <main class="chat" id="chat"></main>
+    <button class="down" id="down" type="button" aria-label="Вниз">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+  </div>
 
-def gelu(x):
-    return 0.5 * x * (1.0 + erf(x / np.sqrt(2.0)))
+  <div class="cwrap">
+    <form class="composer" id="composer">
+      <textarea class="input" id="prompt" rows="1" placeholder="Спросите что-нибудь..." autocomplete="off"></textarea>
+      <button class="send" id="send" type="submit" aria-label="Отправить">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+      </button>
+    </form>
+  </div>
+</div>
 
+<script>
+var KEY = "eurix_chats_v1";
+var $ = function (id) { return document.getElementById(id); };
+var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
+var busy = false, editingId = null, pendingHistory = [];
 
-def softmax(a):
-    a = a - a.max(axis=-1, keepdims=True)
-    e = np.exp(a)
-    return e / e.sum(axis=-1, keepdims=True)
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 
-
-class Net:
-    def __init__(self, allw, prefix, n_layer=3, n_head=4):
-        self.w = {}
-        for k, v in allw.items():
-            if k.startswith(prefix) and k != prefix + "chars":
-                self.w[k[len(prefix):]] = v
-        self.chars = list(allw[prefix + "chars"])
-        self.stoi = {c: i for i, c in enumerate(self.chars)}
-        self.n_layer = n_layer
-        self.n_head = n_head
-
-    def encode(self, s):
-        return [self.stoi[c] for c in s if c in self.stoi]
-
-    def ln(self, x, name):
-        m = x.mean(axis=-1, keepdims=True)
-        v = x.var(axis=-1, keepdims=True)
-        y = (x - m) / np.sqrt(v + 1e-5)
-        return y * self.w[name + ".weight"] + self.w[name + ".bias"]
-
-    def lin(self, x, name):
-        return x @ self.w[name + ".weight"].T + self.w[name + ".bias"]
-
-    def last_logits(self, ids):
-        T = len(ids)
-        x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]
-        C = x.shape[1]
-        hs = C // self.n_head
-        mask = np.triu(np.ones((T, T)), 1).astype(bool)
-        for i in range(self.n_layer):
-            p = "blocks." + str(i)
-            h = self.ln(x, p + ".ln1")
-            qkv = self.lin(h, p + ".attn.qkv")
-            q = qkv[:, :C].reshape(T, self.n_head, hs).transpose(1, 0, 2)
-            k = qkv[:, C:2 * C].reshape(T, self.n_head, hs).transpose(1, 0, 2)
-            v = qkv[:, 2 * C:].reshape(T, self.n_head, hs).transpose(1, 0, 2)
-            s = (q @ k.transpose(0, 2, 1)) / np.sqrt(hs)
-            s[:, mask] = -1e9
-            o = (softmax(s) @ v).transpose(1, 0, 2).reshape(T, C)
-            x = x + self.lin(o, p + ".attn.proj")
-            h = self.ln(x, p + ".ln2")
-            x = x + self.lin(gelu(self.lin(h, p + ".ff.0")), p + ".ff.2")
-        x = self.ln(x[-1:], "ln")
-        return self.lin(x, "head")[0]
-
-    def new_cache(self):
-        return [[None, None] for _ in range(self.n_layer)]
-
-    def step_logits(self, tok, pos, cache):
-        """Один новый символ: пересчитывается только он, остальное берётся из кэша."""
-        x = self.w["tok.weight"][tok] + self.w["pos.weight"][pos]
-        C = x.shape[0]
-        hs = C // self.n_head
-        for i in range(self.n_layer):
-            p = "blocks." + str(i)
-            h = self.ln(x[None, :], p + ".ln1")
-            qkv = self.lin(h, p + ".attn.qkv")[0]
-            q = qkv[:C].reshape(self.n_head, hs)
-            kn = qkv[C:2 * C].reshape(self.n_head, 1, hs)
-            vn = qkv[2 * C:].reshape(self.n_head, 1, hs)
-            if cache[i][0] is None:
-                cache[i][0], cache[i][1] = kn, vn
-            else:
-                cache[i][0] = np.concatenate([cache[i][0], kn], axis=1)
-                cache[i][1] = np.concatenate([cache[i][1], vn], axis=1)
-            K, V = cache[i]
-            s = (K @ q[:, :, None])[:, :, 0] / np.sqrt(hs)
-            a = softmax(s)
-            o = (a[:, None, :] @ V)[:, 0, :].reshape(C)
-            x = x + self.lin(o[None, :], p + ".attn.proj")[0]
-            h = self.ln(x[None, :], p + ".ln2")
-            x = x + self.lin(gelu(self.lin(h, p + ".ff.0")), p + ".ff.2")[0]
-        x = self.ln(x[None, :], "ln")
-        return self.lin(x, "head")[0]
-
-    def next_logits(self, ids, cache, limit):
-        """Пока всё влезает в окно, считаем быстро с кэшем; потом как раньше по последнему окну."""
-        n = len(ids)
-        if n > limit:
-            return self.last_logits(ids[-limit:])
-        if cache[0][0] is None:
-            lg = None
-            for pos in range(n):
-                lg = self.step_logits(ids[pos], pos, cache)
-            return lg
-        return self.step_logits(ids[-1], n - 1, cache)
-
-
-class Chat(Net):
-    def norm(self, q):
-        q = q.lower()
-        for c in "?!.,()":
-            q = q.replace(c, "")
-        return " ".join(q.split())
-
-    def reply(self, question, temp=0.3, max_new=400):
-        ids = self.encode("Q: " + self.norm(question) + "\nA:")
-        out = ""
-        cache = self.new_cache()
-        for _ in range(max_new):
-            p = softmax(self.next_logits(ids, cache, 128) / temp)
-            nxt = int(np.random.choice(len(p), p=p))
-            ids.append(nxt)
-            ch = self.chars[nxt]
-            if ch == "\n":
-                break
-            out += ch
-        return out.strip()
-
-
-class MathNet(Net):
-    def gen(self, prompt, n):
-        ids = self.encode(prompt)
-        out = ""
-        cache = self.new_cache()
-        for _ in range(n):
-            nxt = int(np.argmax(self.next_logits(ids, cache, 32)))
-            ids.append(nxt)
-            out += self.chars[nxt]
-        return out
-
-    def plus_minus(self, a, op, b):
-        sign = 1
-        if op == "-" and a < b:
-            a, b = b, a
-            sign = -1
-        p = str(a).zfill(W6)[::-1] + op + str(b).zfill(W6)[::-1] + "="
-        d = self.gen(p, W6 + 1)[::-1]
-        return sign * int(d) if d.isdigit() else None
-
-    def mult(self, a, b):
-        p = str(a).zfill(M3)[::-1] + "x" + str(b).zfill(M3)[::-1] + "="
-        d = self.gen(p, M3 + M3)[::-1]
-        return int(d) if d.isdigit() else None
-
-
-class MemNet(Net):
-    def greedy(self, prompt, n=70):
-        ids = self.encode(prompt)
-        out = ""
-        cache = self.new_cache()
-        for _ in range(n):
-            nxt = int(np.argmax(self.next_logits(ids, cache, 128)))
-            ids.append(nxt)
-            ch = self.chars[nxt]
-            if ch == "\n":
-                break
-            out += ch
-        return out.strip()
-
-
-from difflib import SequenceMatcher
-
-NAME_RE = re.compile(r"[а-яё]{2,16}")
-NOT_ME = {"тебя", "его", "её", "ее", "их", "вас", "нас", "себя", "вашу", "твоё"}
-PREFIX = {"ты", "помнишь", "скажи", "а", "подскажи"}
-INTRO_PAIRS = [("меня", "зовут"), ("моё", "имя"), ("зови", "меня")]
-ASK_MAP = {
-    "как меня зовут": "Тебя зовут {N}.",
-    "ты помнишь как меня зовут": "Да, тебя зовут {N}.",
-    "скажи как меня зовут": "Тебя зовут {N}.",
-    "а как меня зовут": "Тебя зовут {N}.",
+function newChat() {
+  return {
+    id: "c" + Date.now() + Math.random().toString(36).slice(2, 6),
+    title: "Новый чат", custom: false,
+    messages: [{ role: "bot", text: "Привет! Я Ferrumein 0.2.9. Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню." }]
+  };
 }
 
+var state = (function () {
+  try {
+    var p = JSON.parse(load(KEY));
+    if (p && p.chats && p.chats.length) return p;
+  } catch (e) {}
+  var f = newChat();
+  return { chats: [f], active: f.id };
+})();
 
-def clean(q):
-    q = q.lower().replace("мое имя", "моё имя")
-    for c in "?!.,()":
-        q = q.replace(c, "")
-    return " ".join(q.split())
-
-
-def close(a, b, th):
-    return SequenceMatcher(None, a, b).ratio() >= th
-
-
-def parse_intro(t):
-    """'меня зовут миша' (с небольшими опечатками) -> 'миша' или None."""
-    w = t.split()
-    if len(w) != 3 or w[0] in NOT_ME or not NAME_RE.fullmatch(w[2]):
-        return None
-    for p1, p2 in INTRO_PAIRS:
-        if close(w[0], p1, 0.75) and close(w[1], p2, 0.75):
-            return w[2]
-    return None
-
-
-def parse_ask(t):
-    """Вопрос 'как меня зовут' с опечатками -> канонический вопрос или None."""
-    w = t.split()
-    pre = []
-    while w and w[0] in PREFIX:
-        pre.append(w.pop(0))
-    if len(w) != 3 or w[1] in NOT_ME:
-        return None
-    if close(w[0], "как", 0.66) and close(w[1], "меня", 0.7) and close(w[2], "зовут", 0.7):
-        phrase = " ".join(pre + ["как", "меня", "зовут"])
-        return phrase if phrase in ASK_MAP else "как меня зовут"
-    return None
-
-
-def find_name(history):
-    for h in reversed(history):
-        n = parse_intro(clean(h))
-        if n:
-            return n
-    return None
-
-
-NUMW = set("ноль один одна два две три четыре пять шесть семь восемь девять десять "
-           "одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать "
-           "семнадцать восемнадцать девятнадцать двадцать тридцать сорок пятьдесят "
-           "шестьдесят семьдесят восемьдесят девяносто".split())
-AGE_RE = re.compile(r"мне ([а-яё0-9]+(?: [а-яё]+)?) (лет|года|год)")
-
-
-def parse_age_intro(t):
-    m = AGE_RE.fullmatch(t)
-    if not m:
-        return None
-    num = m.group(1)
-    toks = num.split()
-    if all(x in NUMW for x in toks) or (num.isdigit() and 0 <= int(num) <= 120):
-        return num + " " + m.group(2)
-    return None
-
-
-def is_age_ask(t):
-    w = t.split()
-    pre = 0
-    while w and w[0] in PREFIX:
-        w.pop(0)
-    if len(w) != 3:
-        return False
-    return close(w[0], "сколько", 0.7) and close(w[1], "мне", 0.8) and close(w[2], "лет", 0.7)
-
-
-def find_age(history):
-    for h in reversed(history):
-        a = parse_age_intro(clean(h))
-        if a:
-            return a
-    return None
-
-
-def memory_answer(text, history, mem):
-    """Возвращает ответ или None, если это не про имя."""
-    t = clean(text)
-    fix = FIX_NOTE if SHOW_FIX_NOTE else ""
-    age = parse_age_intro(t)
-    if age:
-        return {"pre": None, "text": "Здорово! Тебе " + age + "."}
-    if is_age_ask(t):
-        a = find_age(history)
-        if a is None:
-            return {"pre": None,
-                    "text": "Ты пока не говорил мне свой возраст. Напиши: мне 7 лет"}
-        return {"pre": "Вспоминаю...", "text": "Тебе " + a + "."}
-    n = parse_intro(t)
-    if n:
-        N = n[0].upper() + n[1:]
-        want = "Приятно познакомиться, " + N + "!"
-        got = mem.greedy("Q: меня зовут " + n + "\nA: ")
-        if "!" in got:
-            got = got.split("!")[0] + "!"
-        return {"pre": None, "text": got if got == want else want + fix}
-    phrase = parse_ask(t)
-    if phrase:
-        n = find_name(history)
-        if n is None:
-            return {"pre": None,
-                    "text": "Ты пока не говорил мне своё имя. Напиши: меня зовут ..."}
-        N = n[0].upper() + n[1:]
-        want = ASK_MAP[phrase].format(N=N)
-        p = ("Q: меня зовут " + n + "\nA: Приятно познакомиться, " + N +
-             "!\nQ: " + phrase + "\nA: ")
-        got = mem.greedy(p)
-        if "." in got:
-            got = got.split(".")[0] + "."
-        return {"pre": "Вспоминаю...", "text": got if got == want else want + fix}
-    return None
-
-
-with open(os.path.join(HERE, "eurix_weights.pkl"), "rb") as f:
-    ALLW = pickle.load(f)
-
-# Чтобы добавить новую модель: положи её веса и добавь строку сюда
-MODELS = {
-    "ferrumein14": {
-        "chat": Chat(ALLW, "chat."),
-        "math": MathNet(ALLW, "math."),
-        "mem": MemNet(ALLW, "mem."),
-    },
+function save() { store(KEY, JSON.stringify(state)); }
+function active() {
+  for (var i = 0; i < state.chats.length; i++) if (state.chats[i].id === state.active) return state.chats[i];
+  return state.chats[0];
 }
-DEFAULT_MODEL = "ferrumein14"
 
+function toBottom(smooth) { chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: smooth ? "smooth" : "auto" }); }
+function updDown() { $("down").classList.toggle("visible", chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight > 80); }
+chatEl.addEventListener("scroll", updDown);
+$("down").addEventListener("click", function () { toBottom(true); });
 
-def exact(a, op, b):
-    if op == "+":
-        return a + b
-    if op == "-":
-        return a - b
-    return a * b
+function renderMessages() {
+  chatEl.innerHTML = "";
+  active().messages.forEach(function (m) {
+    var el = document.createElement("div");
+    el.className = "msg " + m.role + (m.wait ? " wait" : "");
+    el.textContent = m.text;
+    chatEl.appendChild(el);
+  });
+  toBottom(false);
+  updDown();
+}
 
+function openDrawer(on) {
+  $("drawer").classList.toggle("open", on);
+  $("backdrop").classList.toggle("open", on);
+  if (!on) { editingId = null; renderList(); }
+}
+$("burger").addEventListener("click", function () { openDrawer(true); });
+$("backdrop").addEventListener("click", function () { openDrawer(false); });
 
-def parse_math(text):
-    t = text.lower()
-    for w in ["сколько будет", "чему равно", "посчитай"]:
-        t = t.replace(w, "")
-    t = t.replace("плюс", "+").replace("минус", "-")
-    t = t.replace("умножить на", "x").replace(chr(42), "x")
-    t = t.replace("х", "x").replace("×", "x")
-    t = t.replace(" ", "").rstrip("=?")
-    m = re.fullmatch(r"(\d+)([+\-x])(\d+)", t)
-    if not m:
-        return None
-    return int(m.group(1)), m.group(2), int(m.group(3))
+function addChat() {
+  var f = newChat();
+  state.chats.unshift(f);
+  state.active = f.id;
+  save(); renderAll(); openDrawer(false); promptEl.focus();
+}
+$("newChat").addEventListener("click", addChat);
+$("dnew").addEventListener("click", addChat);
 
+$("modelsBtn").addEventListener("click", function (e) { e.stopPropagation(); $("picker").classList.toggle("open"); });
+document.addEventListener("click", function (e) { if (!$("picker").contains(e.target)) $("picker").classList.remove("open"); });
 
-def answer(text, model_name, history=None):
-    m = MODELS.get(model_name) or MODELS[DEFAULT_MODEL]
-    mem_res = memory_answer(text, history or [], m["mem"])
-    if mem_res is not None:
-        return mem_res
-    parsed = parse_math(text)
-    if parsed is None:
-        return {"pre": None, "text": m["chat"].reply(text)}
-    a, op, b = parsed
-    true = exact(a, op, b)
-    if op == "x":
-        small = a <= 99 and b <= 99
-    else:
-        small = a < 10 ** W6 and b < 10 ** W6
-    if not small:
-        return {"pre": "Включение калькулятора...",
-                "text": str(true) + "  (посчитал калькулятор)"}
-    r = m["math"].mult(a, b) if op == "x" else m["math"].plus_minus(a, op, b)
-    if r == true:
-        return {"pre": "Считаем...", "text": str(true)}
-    return {"pre": "Считаем...",
-            "text": str(true) + "  (нейросеть ошиблась, поправил калькулятор)"}
+function renderList() {
+  var box = $("list");
+  box.innerHTML = "";
+  state.chats.forEach(function (c) {
+    var item = document.createElement("div");
+    item.className = "item" + (c.id === state.active ? " active" : "");
+    if (editingId === c.id) {
+      var inp = document.createElement("input");
+      inp.className = "rename-input"; inp.value = c.title;
+      var done = function () {
+        var v = inp.value.trim();
+        if (v) { c.title = v; c.custom = true; }
+        editingId = null; save(); renderList();
+      };
+      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); done(); } });
+      inp.addEventListener("blur", done);
+      item.appendChild(inp); box.appendChild(item);
+      setTimeout(function () { inp.focus(); inp.select(); }, 0);
+      return;
+    }
+    var t = document.createElement("span");
+    t.className = "item-title"; t.textContent = c.title;
+    item.addEventListener("click", function () { state.active = c.id; save(); renderAll(); openDrawer(false); });
+    var rb = document.createElement("button");
+    rb.className = "rename-btn"; rb.type = "button"; rb.setAttribute("aria-label", "Переименовать");
+    rb.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+    rb.addEventListener("click", function (e) { e.stopPropagation(); editingId = c.id; renderList(); });
+    item.appendChild(t); item.appendChild(rb); box.appendChild(item);
+  });
+}
 
+function renderAll() { renderMessages(); renderList(); updSend(); }
+function updSend() { sendBtn.classList.toggle("has-text", promptEl.value.trim().length > 0); }
 
-app = Flask(__name__)
-CORS(app)
+/* ---------- связь с моделью ---------- */
+/* Если сайт открыт с твоего сервера, адрес берётся автоматически.
+   Для APK / локального файла подставляется адрес ниже. */
+var DEFAULT_API = "https://eurix.onrender.com";
+var apiUrl = (location.protocol.indexOf("http") === 0 ? location.origin : DEFAULT_API);
 
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-@app.route("/")
-def index():
-    return send_from_directory(HERE, "index.html")
+function askOnce(text) {
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 90000);
+  return fetch(apiUrl + "/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: text, model: "ferrumein14", history: pendingHistory }),
+    signal: ctrl.signal
+  }).then(function (r) {
+    clearTimeout(timer);
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.json();
+  }).catch(function (e) { clearTimeout(timer); throw e; });
+}
 
+function askModel(text, onWake, tries) {
+  var wt = onWake ? setTimeout(onWake, 8000) : null;
+  var left = tries || 3;
+  function attempt() {
+    return askOnce(text).catch(function (e) {
+      left -= 1;
+      if (left <= 0) throw e;
+      return sleep(3000).then(attempt);
+    });
+  }
+  return attempt().then(function (d) { clearTimeout(wt); return d; },
+                        function (e) { clearTimeout(wt); throw e; });
+}
 
-@app.route("/ping")
-def ping():
-    return "ok"
+function send(text) {
+  if (busy) return;
+  var chat = active();
+  var first = !chat.messages.some(function (m) { return m.role === "user"; });
+  pendingHistory = chat.messages.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.text; }).slice(-30);
+  chat.messages.push({ role: "user", text: text });
+  if (first && !chat.custom) chat.title = text.length > 36 ? text.slice(0, 36) + "…" : text;
+  var bot = { role: "bot", text: "Думаю...", wait: true };
+  chat.messages.push(bot);
+  save(); renderAll();
 
+  busy = true; sendBtn.disabled = true;
+  askModel(text, function () { bot.text = "Думаю, это может занять до минуты..."; renderMessages(); }).then(function (d) {
+    if (d.pre) {
+      bot.text = d.pre; renderMessages();
+      return sleep(2000).then(function () { return d; });
+    }
+    return d;
+  }).then(function (d) {
+    bot.text = d.text || "(пустой ответ)";
+    bot.wait = false;
+  }).catch(function () {
+    bot.text = "Не получилось достучаться до модели. Попробуй ещё раз через минуту.";
+    bot.wait = false;
+  }).then(function () {
+    busy = false; sendBtn.disabled = false;
+    save(); renderMessages();
+  });
+}
 
-@app.route("/ask", methods=["POST"])
-def ask():
-    data = request.get_json(force=True, silent=True) or {}
-    text = str(data.get("text", ""))[:300]
-    hist = data.get("history", [])
-    if not isinstance(hist, list):
-        hist = []
-    hist = [str(x)[:200] for x in hist[-30:]]
-    return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist))
+promptEl.addEventListener("input", function () {
+  promptEl.style.height = "auto";
+  promptEl.style.height = Math.min(promptEl.scrollHeight, 120) + "px";
+  updSend();
+});
+promptEl.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("composer").requestSubmit(); }
+});
+$("composer").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var text = promptEl.value.trim();
+  if (!text) return;
+  promptEl.value = ""; promptEl.style.height = "auto"; updSend();
+  send(text);
+});
+
+fetch(apiUrl + "/ping").catch(function () {});
+renderAll();
+</script>
+</body>
+</html>
