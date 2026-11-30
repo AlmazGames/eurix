@@ -8,6 +8,8 @@ from flask_cors import CORS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W6, M3 = 6, 3
+SHOW_FIX_NOTE = True  # False - не показывать пометку, когда код поправил имя
+FIX_NOTE = "  (нейросеть ошиблась, поправил код)"
 
 
 def erf(x):
@@ -180,7 +182,12 @@ class MemNet(Net):
         return out.strip()
 
 
-NAME_RE = re.compile(r"(?:меня зовут|моё имя|зови меня) ([а-яё]{2,16})")
+from difflib import SequenceMatcher
+
+NAME_RE = re.compile(r"[а-яё]{2,16}")
+NOT_ME = {"тебя", "его", "её", "ее", "их", "вас", "нас", "себя", "вашу", "твоё"}
+PREFIX = {"ты", "помнишь", "скажи", "а", "подскажи"}
+INTRO_PAIRS = [("меня", "зовут"), ("моё", "имя"), ("зови", "меня")]
 ASK_MAP = {
     "как меня зовут": "Тебя зовут {N}.",
     "ты помнишь как меня зовут": "Да, тебя зовут {N}.",
@@ -196,42 +203,69 @@ def clean(q):
     return " ".join(q.split())
 
 
+def close(a, b, th):
+    return SequenceMatcher(None, a, b).ratio() >= th
+
+
+def parse_intro(t):
+    """'меня зовут миша' (с небольшими опечатками) -> 'миша' или None."""
+    w = t.split()
+    if len(w) != 3 or w[0] in NOT_ME or not NAME_RE.fullmatch(w[2]):
+        return None
+    for p1, p2 in INTRO_PAIRS:
+        if close(w[0], p1, 0.75) and close(w[1], p2, 0.75):
+            return w[2]
+    return None
+
+
+def parse_ask(t):
+    """Вопрос 'как меня зовут' с опечатками -> канонический вопрос или None."""
+    w = t.split()
+    pre = []
+    while w and w[0] in PREFIX:
+        pre.append(w.pop(0))
+    if len(w) != 3 or w[1] in NOT_ME:
+        return None
+    if close(w[0], "как", 0.66) and close(w[1], "меня", 0.7) and close(w[2], "зовут", 0.7):
+        phrase = " ".join(pre + ["как", "меня", "зовут"])
+        return phrase if phrase in ASK_MAP else "как меня зовут"
+    return None
+
+
 def find_name(history):
     for h in reversed(history):
-        m = NAME_RE.fullmatch(clean(h))
-        if m:
-            return m.group(1)
+        n = parse_intro(clean(h))
+        if n:
+            return n
     return None
 
 
 def memory_answer(text, history, mem):
     """Возвращает ответ или None, если это не про имя."""
     t = clean(text)
-    m = NAME_RE.fullmatch(t)
-    if m:
-        n = m.group(1)
+    fix = FIX_NOTE if SHOW_FIX_NOTE else ""
+    n = parse_intro(t)
+    if n:
         N = n[0].upper() + n[1:]
         want = "Приятно познакомиться, " + N + "!"
         got = mem.greedy("Q: меня зовут " + n + "\nA: ")
         if "!" in got:
             got = got.split("!")[0] + "!"
-        return {"pre": None, "text": got if got == want else
-                want + "  (нейросеть ошиблась, поправил код)"}
-    if "как меня зовут" in t and len(t) < 45:
+        return {"pre": None, "text": got if got == want else want + fix}
+    phrase = parse_ask(t)
+    if phrase:
         n = find_name(history)
         if n is None:
             return {"pre": None,
                     "text": "Ты пока не говорил мне своё имя. Напиши: меня зовут ..."}
         N = n[0].upper() + n[1:]
-        phrase = t if t in ASK_MAP else "как меня зовут"
         want = ASK_MAP[phrase].format(N=N)
         p = ("Q: меня зовут " + n + "\nA: Приятно познакомиться, " + N +
              "!\nQ: " + phrase + "\nA: ")
         got = mem.greedy(p)
         if "." in got:
             got = got.split(".")[0] + "."
-        return {"pre": "Вспоминаю...", "text": got if got == want else
-                want + "  (нейросеть ошиблась, поправил код)"}
+        return {"pre": "Вспоминаю...", "text": got if got == want else want + fix}
     return None
 
 
