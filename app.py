@@ -240,10 +240,55 @@ def find_name(history):
     return None
 
 
+NUMW = set("ноль один одна два две три четыре пять шесть семь восемь девять десять "
+           "одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать "
+           "семнадцать восемнадцать девятнадцать двадцать тридцать сорок пятьдесят "
+           "шестьдесят семьдесят восемьдесят девяносто".split())
+AGE_RE = re.compile(r"мне ([а-яё0-9]+(?: [а-яё]+)?) (лет|года|год)")
+
+
+def parse_age_intro(t):
+    m = AGE_RE.fullmatch(t)
+    if not m:
+        return None
+    num = m.group(1)
+    toks = num.split()
+    if all(x in NUMW for x in toks) or (num.isdigit() and 0 <= int(num) <= 120):
+        return num + " " + m.group(2)
+    return None
+
+
+def is_age_ask(t):
+    w = t.split()
+    pre = 0
+    while w and w[0] in PREFIX:
+        w.pop(0)
+    if len(w) != 3:
+        return False
+    return close(w[0], "сколько", 0.7) and close(w[1], "мне", 0.8) and close(w[2], "лет", 0.7)
+
+
+def find_age(history):
+    for h in reversed(history):
+        a = parse_age_intro(clean(h))
+        if a:
+            return a
+    return None
+
+
 def memory_answer(text, history, mem):
     """Возвращает ответ или None, если это не про имя."""
     t = clean(text)
     fix = FIX_NOTE if SHOW_FIX_NOTE else ""
+    age = parse_age_intro(t)
+    if age:
+        return {"pre": None, "text": "Здорово! Тебе " + age + "."}
+    if is_age_ask(t):
+        a = find_age(history)
+        if a is None:
+            return {"pre": None,
+                    "text": "Ты пока не говорил мне свой возраст. Напиши: мне 7 лет"}
+        return {"pre": "Вспоминаю...", "text": "Тебе " + a + "."}
     n = parse_intro(t)
     if n:
         N = n[0].upper() + n[1:]
