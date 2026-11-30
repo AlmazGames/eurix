@@ -65,6 +65,21 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .send{width:36px;height:36px;border-radius:50%;border:none;background:#e2e6ec;color:#111827;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .send.has-text{background:#3b82f6;color:#000}
 .send:disabled{opacity:.6}
+
+  @media (min-width:900px){
+  body{justify-content:flex-start}
+  #burger{display:none}
+  .backdrop{display:none}
+  .drawer{transform:none;width:280px;z-index:30}
+  .app{max-width:none;width:calc(100% - 280px);margin-left:280px}
+  .topbar{padding:12px max(24px,calc((100% - 780px)/2))}
+  .chat{padding:20px max(24px,calc((100% - 780px)/2)) 28px}
+  .cwrap{padding:8px max(24px,calc((100% - 780px)/2)) 20px}
+  .msg{font-size:16px}
+  .msg.user{max-width:70%}
+  .down{right:max(24px,calc((100% - 780px)/2))}
+}
+  
 </style>
 </head>
 <body>
