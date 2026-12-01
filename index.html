@@ -31,6 +31,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .backdrop.open{opacity:1;visibility:visible}
 .drawer{position:fixed;top:0;left:0;width:min(300px,82vw);height:100dvh;background:var(--bg);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .22s;z-index:50;display:flex;flex-direction:column;padding:14px 12px}
 .drawer.open{transform:none}
+.view{flex:1;display:flex;flex-direction:column;min-height:0}
+.view[hidden]{display:none}
 .dhead{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 12px;border-bottom:1px solid var(--border);margin-bottom:10px}
 .dtitle{font-size:14px;font-weight:700}
 .dnew{padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer}
@@ -41,6 +43,18 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .item-title{flex:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rename-input{flex:1;min-width:0;padding:4px 8px;font-size:13.5px;font-family:inherit;border:1px solid var(--accent);border-radius:8px;outline:none}
 .rename-btn{width:26px;height:26px;border-radius:8px;border:none;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.dfoot{border-top:1px solid var(--border);padding-top:8px;margin-top:8px;display:flex;align-items:center}
+.gear{width:40px;height:40px;border-radius:12px;border:none;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,color .15s}
+.gear svg{transition:transform .35s}
+.gear:hover{background:var(--surface);color:var(--text)}
+.gear:active svg{transform:rotate(60deg)}
+.back-btn{display:inline-flex;align-items:center;gap:4px;padding:6px 10px 6px 4px;border-radius:10px;border:none;background:transparent;color:var(--accent);font-size:14px;font-weight:600;cursor:pointer}
+.back-btn:active{background:var(--soft)}
+.settings-body{padding:4px 6px}
+.slabel{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+.sinput{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-family:inherit;font-size:15px;outline:none}
+.sinput:focus{background:#fff;border-color:var(--accent)}
+.shint{margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.4}
 .stage{flex:1;position:relative;display:flex;flex-direction:column;min-height:0}
 .fade{position:sticky;top:0;height:44px;margin-bottom:-44px;background:linear-gradient(to bottom,#fff 0%,rgba(255,255,255,.88) 45%,rgba(255,255,255,0) 100%);pointer-events:none;z-index:10}
 .chat{flex:1;overflow-y:auto;padding:16px 16px 24px;display:flex;flex-direction:column;gap:18px}
@@ -70,8 +84,31 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 <div class="backdrop" id="backdrop"></div>
 
 <aside class="drawer" id="drawer">
-  <div class="dhead"><span class="dtitle">Чаты</span><button class="dnew" id="dnew" type="button">+ Новый</button></div>
-  <div class="list" id="list"></div>
+  <!-- вид 1: чаты -->
+  <div class="view" id="viewChats">
+    <div class="dhead"><span class="dtitle">Чаты</span><button class="dnew" id="dnew" type="button">+ Новый</button></div>
+    <div class="list" id="list"></div>
+    <div class="dfoot">
+      <button class="gear" id="gear" type="button" aria-label="Настройки">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- вид 2: настройки -->
+  <div class="view" id="viewSettings" hidden>
+    <div class="dhead">
+      <button class="back-btn" id="sback" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Назад
+      </button>
+      <span class="dtitle">Настройки</span>
+    </div>
+    <div class="settings-body">
+      <label class="slabel" for="nick">Как Eurix должен к вам обращаться?</label>
+      <input class="sinput" id="nick" type="text" maxlength="20" placeholder="Ваше имя" autocomplete="off">
+      <p class="shint">Имя сохраняется в этом браузере. Eurix будет здороваться по имени и помнить его в новых чатах.</p>
+    </div>
+  </div>
 </aside>
 
 <div class="app">
@@ -111,7 +148,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 </div>
 
 <script>
-var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1";
+var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1", NKEY = "eurix_name_v1";
 var $ = function (id) { return document.getElementById(id); };
 var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
 var busy = false, editingId = null, pendingHistory = [];
@@ -136,9 +173,11 @@ function findModel(id) {
   return MODELS_UI[0];
 }
 var model = findModel(load(MKEY)).id;
+var userName = (load(NKEY) || "").trim();
 
 function hello() {
-  return "Привет! Я " + findModel(model).name + ". Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню.";
+  var who = userName ? ", " + userName : "";
+  return "Привет" + who + "! Я " + findModel(model).name + ". Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню.";
 }
 
 function newChat() {
@@ -185,6 +224,7 @@ function renderMessages() {
 function renderMenu() {
   var box = $("menu");
   box.innerHTML = "";
+  $("modelLabel").textContent = findModel(model).name;
   MODELS_UI.forEach(function (m) {
     var d = document.createElement("div");
     var on = !m.soon && m.id === model;
@@ -208,6 +248,8 @@ function renderMenu() {
   });
 }
 
+function hasUserMsg(chat) { return chat.messages.some(function (m) { return m.role === "user"; }); }
+
 function setModel(id) {
   model = id;
   store(MKEY, id);
@@ -215,19 +257,39 @@ function setModel(id) {
   $("picker").classList.remove("open");
   var chat = active();
   /* если в чате ещё нет сообщений пользователя - обновим приветствие */
-  if (!chat.messages.some(function (m) { return m.role === "user"; })) {
+  if (!hasUserMsg(chat)) {
     chat.messages = [{ role: "bot", text: hello() }];
     save(); renderMessages();
   }
 }
 
+/* ---------- боковое меню: чаты / настройки ---------- */
+function showView(name) {
+  $("viewChats").hidden = name !== "chats";
+  $("viewSettings").hidden = name !== "settings";
+}
 function openDrawer(on) {
   $("drawer").classList.toggle("open", on);
   $("backdrop").classList.toggle("open", on);
-  if (!on) { editingId = null; renderList(); }
+  if (!on) { editingId = null; renderList(); setTimeout(function () { showView("chats"); }, 230); }
 }
-$("burger").addEventListener("click", function () { openDrawer(true); });
+$("burger").addEventListener("click", function () { showView("chats"); openDrawer(true); });
 $("backdrop").addEventListener("click", function () { openDrawer(false); });
+$("gear").addEventListener("click", function () {
+  $("nick").value = userName;
+  showView("settings");
+});
+$("sback").addEventListener("click", function () { showView("chats"); });
+$("nick").addEventListener("input", function () {
+  userName = $("nick").value.replace(/\s+/g, " ").trim();
+  store(NKEY, userName);
+  /* пока в чате нет сообщений от пользователя - приветствие подстраивается под имя */
+  var chat = active();
+  if (!hasUserMsg(chat)) {
+    chat.messages = [{ role: "bot", text: hello() }];
+    save(); renderMessages();
+  }
+});
 
 function addChat() {
   var f = newChat();
@@ -287,7 +349,7 @@ function askOnce(text, mid) {
   return fetch(apiUrl + "/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: text, model: mid, history: pendingHistory }),
+    body: JSON.stringify({ text: text, model: mid, history: pendingHistory, name: userName }),
     signal: ctrl.signal
   }).then(function (r) {
     clearTimeout(timer);
@@ -314,7 +376,7 @@ function send(text) {
   if (busy) return;
   var chat = active();
   var mid = model;
-  var first = !chat.messages.some(function (m) { return m.role === "user"; });
+  var first = !hasUserMsg(chat);
   pendingHistory = chat.messages.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.text; }).slice(-30);
   chat.messages.push({ role: "user", text: text });
   if (first && !chat.custom) chat.title = text.length > 36 ? text.slice(0, 36) + "…" : text;
