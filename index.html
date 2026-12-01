@@ -78,7 +78,74 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
   .msg{font-size:16px}
   .msg.user{max-width:75%}
 }
-</style>
+
+/* ---------- ТЕМЫ EURIX ---------- */
+body[data-theme="gray"]{
+ --bg:#f5f5f6;--surface:#e9eaec;--hover:#dedfe2;--border:#d5d6da;--text:#202124;--muted:#70757d;--accent:#52565e;--soft:#e2e4e8;--accb:#b9bdc5;
+}
+body[data-theme="black"]{
+ --bg:#101010;--surface:#1c1c1e;--hover:#29292c;--border:#303034;--text:#f4f4f5;--muted:#a1a1aa;--accent:#d4d4d8;--soft:#29292c;--accb:#55555b;
+}
+body[data-theme="black"] .fade {background:linear-gradient(to bottom,#101010 0%,rgba(16,16,16,.85) 45%,rgba(16,16,16,0) 100%);}
+body[data-theme="black"] .cwrap {background:#101010;}
+body[data-theme="black"] .msg.bot {color:var(--text);}
+body[data-theme="gray"] .fade {background:linear-gradient(to bottom,#f5f5f6 0%,rgba(245,245,246,.85) 45%,rgba(245,245,246,0) 100%);}
+body[data-theme="gray"] .cwrap {background:#f5f5f6;}
+body[data-theme="black"] .send.has-text {background:#d4d4d8;color:#111;}
+.theme-section{margin-top:16px}
+.theme-grid{display:grid;grid-template-columns:1fr;gap:9px;margin-top:10px}
+.theme-card{width:100%;display:flex;align-items:center;gap:12px;padding:11px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer;transition:transform .15s,border-color .2s,background .2s}
+.theme-card:active{transform:scale(.985)}
+.theme-card.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.theme-preview{width:66px;height:48px;flex-shrink:0;border-radius:10px;overflow:hidden;border:1px solid rgba(128,128,128,.25);position:relative}
+.theme-preview.gray{background:linear-gradient(135deg,#f5f5f6,#dedfe2)}
+.theme-preview.black{background:linear-gradient(135deg,#101010,#29292c)}
+.theme-preview:before{content:"";position:absolute;left:7px;top:7px;width:25px;height:6px;border-radius:4px;background:rgba(128,128,128,.45)}
+.theme-preview:after{content:"";position:absolute;left:7px;bottom:7px;width:42px;height:12px;border-radius:6px;background:rgba(128,128,128,.3)}
+.theme-card-text{display:flex;flex-direction:column;gap:3px;flex:1}
+.theme-card-text strong{font-size:14px}
+.theme-card-text small{font-size:12px;color:var(--muted)}
+.theme-check{font-size:16px;font-weight:700;opacity:0}
+.theme-card.selected .theme-check{opacity:1}
+
+
+/* ---------- ОТЧЁТЛИВАЯ ПОДСВЕТКА КНОПОК ---------- */
+button,.item,.theme-card {user-select:none;-webkit-user-select:none;transition:background-color .12s ease,border-color .12s ease,box-shadow .12s ease,transform .1s ease,color .12s ease;}
+@media (hover:hover) {
+ button:not(:disabled):hover,.item:hover,.theme-card:hover {
+  background-color:rgba(255,255,255,.18);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
+ }
+ body[data-theme="gray"] button:not(:disabled):hover,body[data-theme="gray"] .item:hover,body[data-theme="gray"] .theme-card:hover {
+  background-color:rgba(0,0,0,.10);box-shadow:inset 0 0 0 1px rgba(0,0,0,.10);
+ }
+}
+button:not(:disabled):active,.item:active,.theme-card:active {
+ background-color:rgba(255,255,255,.25);
+ box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
+ transform:scale(.985);
+}
+body[data-theme="gray"] button:not(:disabled):active,body[data-theme="gray"] .item:active,body[data-theme="gray"] .theme-card:active {
+ background-color:rgba(0,0,0,.13);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);
+}
+button:focus-visible,.item:focus-visible,.theme-card:focus-visible {outline:2px solid rgba(255,255,255,.45);outline-offset:2px;}
+
+/* Поля ввода не получают подсветку hover/active/focus */
+input,textarea {user-select:text;-webkit-user-select:text;}
+.sinput:hover,.sinput:focus,.sinput:focus-visible,.rename-input:hover,.rename-input:focus,.input:hover,.input:focus,.input:focus-visible {box-shadow:none;outline:none;}
+.sinput:focus {background:var(--surface);border-color:var(--border);}
+.composer:focus-within {background:transparent;border-color:var(--border);box-shadow:none;}
+
+@media (min-width:900px){
+  body{justify-content:stretch}
+  .app{max-width:none;width:100%;}
+  .topbar{padding:12px 24px;}
+  .left{gap:8px}
+  #newChat{margin-left:auto;}
+  .chat{width:min(100%,980px);margin:0 auto;padding-left:34px;padding-right:34px;}
+  .cwrap{width:min(100%,1000px);margin:0 auto;padding:10px 28px 18px;}
+}
+\n</style>
 </head>
 <body>
 <div class="backdrop" id="backdrop"></div>
@@ -107,8 +174,37 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
       <label class="slabel" for="nick">Как Eurix должен к вам обращаться?</label>
       <input class="sinput" id="nick" type="text" maxlength="20" placeholder="Ваше имя" autocomplete="off">
       <p class="shint">Имя сохраняется в этом браузере. Eurix будет здороваться по имени и помнить его в новых чатах.</p>
+      <div class="theme-section">
+        <button class="theme-card" id="openThemes" type="button">
+          <div class="theme-preview gray"></div>
+          <div class="theme-card-text"><strong>Темы оформления</strong><small>Светлая · Темная</small></div>
+          <span>›</span>
+        </button>
+      </div>
     </div>
   </div>
+ 
+  <!-- вид 3: темы -->
+  <div class="view" id="viewThemes" hidden>
+    <div class="dhead">
+      <button class="back-btn" id="tback" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Назад
+      </button>
+      <span class="dtitle">Темы</span>
+    </div>
+    <div class="settings-body">
+      <p class="shint" style="margin-top:0">Выберите оформление Eurix. Изменения применяются сразу.</p>
+      <div class="theme-grid" id="themeGrid">
+        <button class="theme-card" data-theme-choice="gray" type="button">
+          <div class="theme-preview gray"></div><div class="theme-card-text"><strong>Светлая</strong><small>Светлая и минималистичная</small></div><span class="theme-check">✓</span>
+        </button>
+        <button class="theme-card" data-theme-choice="black" type="button">
+          <div class="theme-preview black"></div><div class="theme-card-text"><strong>Темная</strong><small>Чистый тёмный стиль</small></div><span class="theme-check">✓</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
 </aside>
 
 <div class="app">
@@ -267,6 +363,7 @@ function setModel(id) {
 function showView(name) {
   $("viewChats").hidden = name !== "chats";
   $("viewSettings").hidden = name !== "settings";
+  $("viewThemes").hidden = name !== "themes";
 }
 function openDrawer(on) {
   $("drawer").classList.toggle("open", on);
@@ -280,6 +377,25 @@ $("gear").addEventListener("click", function () {
   showView("settings");
 });
 $("sback").addEventListener("click", function () { showView("chats"); });
+$("openThemes").addEventListener("click", function () { showView("themes"); renderThemes(); });
+$("tback").addEventListener("click", function () { showView("settings"); });
+var THEME_KEY = "eurix_theme_v1";
+function applyTheme(theme) {
+  if (["gray","black"].indexOf(theme) < 0) theme = "gray";
+  document.body.setAttribute("data-theme", theme);
+  store(THEME_KEY, theme);
+  renderThemes();
+}
+function renderThemes() {
+  var chosen = load(THEME_KEY) || "gray";
+  document.querySelectorAll("[data-theme-choice]").forEach(function (card) {
+    card.classList.toggle("selected", card.getAttribute("data-theme-choice") === chosen);
+  });
+}
+document.querySelectorAll("[data-theme-choice]").forEach(function (card) {
+  card.addEventListener("click", function () { applyTheme(card.getAttribute("data-theme-choice")); });
+});
+applyTheme(load(THEME_KEY) || "gray");
 $("nick").addEventListener("input", function () {
   userName = $("nick").value.replace(/\s+/g, " ").trim();
   store(NKEY, userName);
