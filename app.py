@@ -3,12 +3,13 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")
 import re, pickle
 import numpy as np
+from difflib import SequenceMatcher
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W6, M3 = 6, 3
-SHOW_FIX_NOTE = True  # False - не показывать пометку, когда код поправил имя
+SHOW_FIX_NOTE = True
 FIX_NOTE = "  (нейросеть ошиблась, поправил код)"
 
 
@@ -25,6 +26,10 @@ def gelu(x):
     return 0.5 * x * (1.0 + erf(x / np.sqrt(2.0)))
 
 
+def relu(x):
+    return np.maximum(x, 0)
+
+
 def softmax(a):
     a = a - a.max(axis=-1, keepdims=True)
     e = np.exp(a)
@@ -32,7 +37,7 @@ def softmax(a):
 
 
 class Net:
-    def __init__(self, allw, prefix, n_layer=3, n_head=4):
+    def __init__(self, allw, prefix, n_layer=3, n_head=4, act="gelu"):
         self.w = {}
         for k, v in allw.items():
             if k.startswith(prefix) and k != prefix + "chars":
@@ -41,6 +46,8 @@ class Net:
         self.stoi = {c: i for i, c in enumerate(self.chars)}
         self.n_layer = n_layer
         self.n_head = n_head
+        self.act = relu if act == "relu" else gelu
+        self.block = self.w["pos.weight"].shape[0]
 
     def encode(self, s):
         return [self.stoi[c] for c in s if c in self.stoi]
@@ -72,7 +79,7 @@ class Net:
             o = (softmax(s) @ v).transpose(1, 0, 2).reshape(T, C)
             x = x + self.lin(o, p + ".attn.proj")
             h = self.ln(x, p + ".ln2")
-            x = x + self.lin(gelu(self.lin(h, p + ".ff.0")), p + ".ff.2")
+            x = x + self.lin(self.act(self.lin(h, p + ".ff.0")), p + ".ff.2")
         x = self.ln(x[-1:], "ln")
         return self.lin(x, "head")[0]
 
@@ -80,7 +87,6 @@ class Net:
         return [[None, None] for _ in range(self.n_layer)]
 
     def step_logits(self, tok, pos, cache):
-        """Один новый символ: пересчитывается только он, остальное берётся из кэша."""
         x = self.w["tok.weight"][tok] + self.w["pos.weight"][pos]
         C = x.shape[0]
         hs = C // self.n_head
@@ -102,12 +108,11 @@ class Net:
             o = (a[:, None, :] @ V)[:, 0, :].reshape(C)
             x = x + self.lin(o[None, :], p + ".attn.proj")[0]
             h = self.ln(x[None, :], p + ".ln2")
-            x = x + self.lin(gelu(self.lin(h, p + ".ff.0")), p + ".ff.2")[0]
+            x = x + self.lin(self.act(self.lin(h, p + ".ff.0")), p + ".ff.2")[0]
         x = self.ln(x[None, :], "ln")
         return self.lin(x, "head")[0]
 
     def next_logits(self, ids, cache, limit):
-        """Пока всё влезает в окно, считаем быстро с кэшем; потом как раньше по последнему окну."""
         n = len(ids)
         if n > limit:
             return self.last_logits(ids[-limit:])
@@ -131,7 +136,7 @@ class Chat(Net):
         out = ""
         cache = self.new_cache()
         for _ in range(max_new):
-            p = softmax(self.next_logits(ids, cache, 128) / temp)
+            p = softmax(self.next_logits(ids, cache, self.block) / temp)
             nxt = int(np.random.choice(len(p), p=p))
             ids.append(nxt)
             ch = self.chars[nxt]
@@ -139,6 +144,21 @@ class Chat(Net):
                 break
             out += ch
         return out.strip()
+
+
+class CobaltChat(Net):
+    """Cobalt: запрос как есть (регистр и знаки), жадная генерация, стоп на <END>."""
+    def reply(self, question, temp=0.3, max_new=300):
+        ids = self.encode("Q: " + question.strip() + "\nA:")
+        out = ""
+        cache = self.new_cache()
+        for _ in range(max_new):
+            nxt = int(np.argmax(self.next_logits(ids, cache, self.block)))
+            ids.append(nxt)
+            out += self.chars[nxt]
+            if out.endswith("<END>") or out.endswith("\n\n") or "\nQ:" in out:
+                break
+        return out.replace("<END>", "").split("\nQ:")[0].strip()
 
 
 class MathNet(Net):
@@ -173,7 +193,7 @@ class MemNet(Net):
         out = ""
         cache = self.new_cache()
         for _ in range(n):
-            nxt = int(np.argmax(self.next_logits(ids, cache, 128)))
+            nxt = int(np.argmax(self.next_logits(ids, cache, self.block)))
             ids.append(nxt)
             ch = self.chars[nxt]
             if ch == "\n":
@@ -181,8 +201,6 @@ class MemNet(Net):
             out += ch
         return out.strip()
 
-
-from difflib import SequenceMatcher
 
 NAME_RE = re.compile(r"[а-яё]{2,16}")
 NOT_ME = {"тебя", "его", "её", "ее", "их", "вас", "нас", "себя", "вашу", "твоё"}
@@ -208,7 +226,6 @@ def close(a, b, th):
 
 
 def parse_intro(t):
-    """'меня зовут миша' (с небольшими опечатками) -> 'миша' или None."""
     w = t.split()
     if len(w) != 3 or w[0] in NOT_ME or not NAME_RE.fullmatch(w[2]):
         return None
@@ -219,7 +236,6 @@ def parse_intro(t):
 
 
 def parse_ask(t):
-    """Вопрос 'как меня зовут' с опечатками -> канонический вопрос или None."""
     w = t.split()
     pre = []
     while w and w[0] in PREFIX:
@@ -260,7 +276,6 @@ def parse_age_intro(t):
 
 def is_age_ask(t):
     w = t.split()
-    pre = 0
     while w and w[0] in PREFIX:
         w.pop(0)
     if len(w) != 3:
@@ -277,7 +292,6 @@ def find_age(history):
 
 
 def memory_answer(text, history, mem):
-    """Возвращает ответ или None, если это не про имя."""
     t = clean(text)
     fix = FIX_NOTE if SHOW_FIX_NOTE else ""
     age = parse_age_intro(t)
@@ -314,18 +328,43 @@ def memory_answer(text, history, mem):
     return None
 
 
-with open(os.path.join(HERE, "eurix_weights.pkl"), "rb") as f:
-    ALLW = pickle.load(f)
-
-# Чтобы добавить новую модель: положи её веса и добавь строку сюда
-MODELS = {
-    "ferrumein14": {
-        "chat": Chat(ALLW, "chat."),
-        "math": MathNet(ALLW, "math."),
-        "mem": MemNet(ALLW, "mem."),
-    },
-}
+# ---------------- МОДЕЛИ ----------------
+# Чтобы добавить модель: положи pkl рядом и добавь вызов load_model(...) ниже.
+MODELS = {}
 DEFAULT_MODEL = "ferrumein14"
+
+
+def load_pkl(name):
+    path = os.path.join(HERE, name)
+    if not os.path.exists(path):
+        print("нет файла", name, "- модель пропущена")
+        return None
+    with open(path, "rb") as f:
+        return pickle.load(f)
+
+
+def load_model(key, pkl, chat_prefix, chat_cls, math_prefix=None, mem_prefix=None, act="gelu"):
+    w = load_pkl(pkl)
+    if w is None:
+        return
+    m = {"chat": chat_cls(w, chat_prefix, act=act)}
+    if math_prefix:
+        m["math"] = MathNet(w, math_prefix, act=act)
+    if mem_prefix:
+        m["mem"] = MemNet(w, mem_prefix, act=act)
+    MODELS[key] = m
+
+
+# Ferrumein (обязательная, она же запасная для math/mem)
+load_model("ferrumein14", "eurix_weights.pkl", "chat.", Chat, "math.", "mem.")
+# Cobalt (если нет cobalt_weights.pkl - просто не появится); act="relu", если ответы плохие
+load_model("cobalt", "cobalt_weights.pkl", "cobalt.", CobaltChat)
+
+
+def get_parts(name):
+    m = MODELS.get(name) or MODELS[DEFAULT_MODEL]
+    base = MODELS[DEFAULT_MODEL]
+    return m["chat"], m.get("math") or base["math"], m.get("mem") or base["mem"]
 
 
 def exact(a, op, b):
@@ -351,13 +390,13 @@ def parse_math(text):
 
 
 def answer(text, model_name, history=None):
-    m = MODELS.get(model_name) or MODELS[DEFAULT_MODEL]
-    mem_res = memory_answer(text, history or [], m["mem"])
+    chat, math, mem = get_parts(model_name)
+    mem_res = memory_answer(text, history or [], mem)
     if mem_res is not None:
         return mem_res
     parsed = parse_math(text)
     if parsed is None:
-        return {"pre": None, "text": m["chat"].reply(text)}
+        return {"pre": None, "text": chat.reply(text)}
     a, op, b = parsed
     true = exact(a, op, b)
     if op == "x":
@@ -367,7 +406,7 @@ def answer(text, model_name, history=None):
     if not small:
         return {"pre": "Включение калькулятора...",
                 "text": str(true) + "  (посчитал калькулятор)"}
-    r = m["math"].mult(a, b) if op == "x" else m["math"].plus_minus(a, op, b)
+    r = math.mult(a, b) if op == "x" else math.plus_minus(a, op, b)
     if r == true:
         return {"pre": "Считаем...", "text": str(true)}
     return {"pre": "Считаем...",
@@ -386,6 +425,11 @@ def index():
 @app.route("/ping")
 def ping():
     return "ok"
+
+
+@app.route("/models")
+def models():
+    return jsonify(list(MODELS))
 
 
 @app.route("/ask", methods=["POST"])
