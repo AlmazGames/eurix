@@ -147,18 +147,20 @@ class Chat(Net):
 
 
 class CobaltChat(Net):
-    """Cobalt: запрос как есть (регистр и знаки), жадная генерация, стоп на <END>."""
+    """Cobalt: запрос как есть (регистр и знаки), жадная генерация, стоп на <END>.
+    Каждый шаг считается полным проходом по последним block токенам (без кэша):
+    модель крошечная, зато исключены расхождения кэша с обучением."""
     def reply(self, question, temp=0.3, max_new=300):
         ids = self.encode("Q: " + question.strip() + "\nA:")
         out = ""
-        cache = self.new_cache()
         for _ in range(max_new):
-            nxt = int(np.argmax(self.next_logits(ids, cache, self.block)))
+            nxt = int(np.argmax(self.last_logits(ids[-self.block:])))
             ids.append(nxt)
             out += self.chars[nxt]
             if out.endswith("<END>") or out.endswith("\n\n") or "\nQ:" in out:
                 break
-        return out.replace("<END>", "").split("\nQ:")[0].strip()
+        out = out.replace("<END>", "").split("\nQ:")[0]
+        return out.replace("\\n", "\n").strip()
 
 
 class MathNet(Net):
@@ -291,7 +293,7 @@ def find_age(history):
     return None
 
 
-def memory_answer(text, history, mem):
+def memory_answer(text, history, mem, profile_name=None):
     t = clean(text)
     fix = FIX_NOTE if SHOW_FIX_NOTE else ""
     age = parse_age_intro(t)
@@ -315,6 +317,10 @@ def memory_answer(text, history, mem):
     if phrase:
         n = find_name(history)
         if n is None:
+            # имя из настроек (работает и в новом чате)
+            if profile_name:
+                N = profile_name[0].upper() + profile_name[1:]
+                return {"pre": "Вспоминаю...", "text": ASK_MAP[phrase].format(N=N)}
             return {"pre": None,
                     "text": "Ты пока не говорил мне своё имя. Напиши: меня зовут ..."}
         N = n[0].upper() + n[1:]
@@ -357,8 +363,8 @@ def load_model(key, pkl, chat_prefix, chat_cls, math_prefix=None, mem_prefix=Non
 
 # Ferrumein (обязательная, она же запасная для math/mem)
 load_model("ferrumein14", "eurix_weights.pkl", "chat.", Chat, "math.", "mem.")
-# Cobalt (если нет cobalt_weights.pkl - просто не появится); act="relu", если ответы плохие
-load_model("cobalt", "cobalt_weights.pkl", "cobalt.", CobaltChat)
+# Cobalt: act="relu" (в Colab у неё ReLU, с GELU получалась каша)
+load_model("cobalt", "cobalt_weights.pkl", "cobalt.", CobaltChat, act="relu")
 
 
 def get_parts(name):
@@ -389,9 +395,9 @@ def parse_math(text):
     return int(m.group(1)), m.group(2), int(m.group(3))
 
 
-def answer(text, model_name, history=None):
+def answer(text, model_name, history=None, profile_name=None):
     chat, math, mem = get_parts(model_name)
-    mem_res = memory_answer(text, history or [], mem)
+    mem_res = memory_answer(text, history or [], mem, profile_name)
     if mem_res is not None:
         return mem_res
     parsed = parse_math(text)
@@ -440,4 +446,5 @@ def ask():
     if not isinstance(hist, list):
         hist = []
     hist = [str(x)[:200] for x in hist[-30:]]
-    return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist))
+    name = " ".join(str(data.get("name", "")).split())[:20] or None
+    return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist, name))
