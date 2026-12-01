@@ -18,11 +18,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .models-btn:active{background:var(--surface)}
 .chev{display:inline-flex;transition:transform .2s}
 .picker.open .chev{transform:rotate(180deg)}
-.menu{position:absolute;top:calc(100% + 6px);left:0;width:240px;padding:6px;border-radius:14px;background:var(--bg);border:1px solid var(--border);box-shadow:0 12px 30px rgba(0,0,0,.08);opacity:0;visibility:hidden;transform:translateY(-5px);transition:opacity .15s,transform .15s,visibility .15s;z-index:35}
+.menu{position:absolute;top:calc(100% + 6px);left:0;width:250px;padding:6px;border-radius:14px;background:var(--bg);border:1px solid var(--border);box-shadow:0 12px 30px rgba(0,0,0,.08);opacity:0;visibility:hidden;transform:translateY(-5px);transition:opacity .15s,transform .15s,visibility .15s;z-index:35}
 .picker.open .menu{opacity:1;visibility:visible;transform:none}
-.opt{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--text);font-size:14px;font-weight:600;text-align:left}
-.opt.active{background:var(--soft);border-color:var(--accb);color:#1d4ed8;cursor:pointer}
+.opt{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--text);font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.opt:active{background:var(--surface)}
+.opt.active{background:var(--soft);border-color:var(--accb);color:#1d4ed8}
 .opt.soon{color:var(--muted);font-weight:500;cursor:default}
+.opt.soon:active{background:transparent}
 .opt small{font-size:11.5px;color:var(--muted);font-weight:400}
 .check{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:var(--accent);color:#fff}
 .backdrop{position:fixed;inset:0;background:rgba(15,23,42,.28);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;z-index:40}
@@ -57,7 +59,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .send{width:36px;height:36px;border-radius:50%;border:none;background:#e2e6ec;color:#111827;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .send.has-text{background:#3b82f6;color:#000}
 .send:disabled{opacity:.6}
-
 @media (min-width:900px){
   .app{max-width:820px}
   .msg{font-size:16px}
@@ -80,16 +81,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
       <div class="picker" id="picker">
-        <button class="models-btn" id="modelsBtn" type="button"><span>Eurix</span>
+        <button class="models-btn" id="modelsBtn" type="button"><span id="modelLabel">Eurix</span>
           <span class="chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         </button>
-        <div class="menu">
-          <div class="opt active"><span>Ferrumein 0.2.9</span><span class="check">✓</span></div>
-          <div class="opt soon"><span>Cobalt</span><small>скоро</small></div>
-          <div class="opt soon"><span>Zinc</span><small>скоро</small></div>
-          <div class="opt soon"><span>Silver</span><small>скоро</small></div>
-          <div class="opt soon"><span>Tungsten</span><small>скоро</small></div>
-        </div>
+        <div class="menu" id="menu"></div>
       </div>
     </div>
     <button class="icon-btn" id="newChat" type="button" aria-label="Новый чат">
@@ -116,19 +111,41 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 </div>
 
 <script>
-var KEY = "eurix_chats_v1";
+var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1";
 var $ = function (id) { return document.getElementById(id); };
 var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
 var busy = false, editingId = null, pendingHistory = [];
 
+/* ---------- СПИСОК МОДЕЛЕЙ: чтобы добавить новую, допиши строку ----------
+   id   - ключ на сервере (MODELS в app.py)
+   name - название в меню
+   soon - true: пока недоступна */
+var MODELS_UI = [
+  { id: "ferrumein14", name: "Ferrumein 0.2.9" },
+  { id: "cobalt",      name: "Cobalt 0.1.4.0" },
+  { name: "Zinc",     soon: true },
+  { name: "Silver",   soon: true },
+  { name: "Tungsten", soon: true }
+];
+
 function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+function findModel(id) {
+  for (var i = 0; i < MODELS_UI.length; i++) if (MODELS_UI[i].id === id) return MODELS_UI[i];
+  return MODELS_UI[0];
+}
+var model = findModel(load(MKEY)).id;
+
+function hello() {
+  return "Привет! Я " + findModel(model).name + ". Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню.";
+}
 
 function newChat() {
   return {
     id: "c" + Date.now() + Math.random().toString(36).slice(2, 6),
     title: "Новый чат", custom: false,
-    messages: [{ role: "bot", text: "Привет! Я Ferrumein 0.2.9. Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню." }]
+    messages: [{ role: "bot", text: hello() }]
   };
 }
 
@@ -162,6 +179,46 @@ function renderMessages() {
   });
   toBottom(false);
   updDown();
+}
+
+/* ---------- меню моделей ---------- */
+function renderMenu() {
+  var box = $("menu");
+  box.innerHTML = "";
+  MODELS_UI.forEach(function (m) {
+    var d = document.createElement("div");
+    var on = !m.soon && m.id === model;
+    d.className = "opt" + (on ? " active" : "") + (m.soon ? " soon" : "");
+    var n = document.createElement("span");
+    n.textContent = m.name;
+    d.appendChild(n);
+    if (m.soon) {
+      var s = document.createElement("small");
+      s.textContent = "скоро";
+      d.appendChild(s);
+    } else if (on) {
+      var c = document.createElement("span");
+      c.className = "check"; c.textContent = "✓";
+      d.appendChild(c);
+      d.addEventListener("click", function () { $("picker").classList.remove("open"); });
+    } else {
+      d.addEventListener("click", function () { setModel(m.id); });
+    }
+    box.appendChild(d);
+  });
+}
+
+function setModel(id) {
+  model = id;
+  store(MKEY, id);
+  renderMenu();
+  $("picker").classList.remove("open");
+  var chat = active();
+  /* если в чате ещё нет сообщений пользователя - обновим приветствие */
+  if (!chat.messages.some(function (m) { return m.role === "user"; })) {
+    chat.messages = [{ role: "bot", text: hello() }];
+    save(); renderMessages();
+  }
 }
 
 function openDrawer(on) {
@@ -215,24 +272,22 @@ function renderList() {
   });
 }
 
-function renderAll() { renderMessages(); renderList(); updSend(); }
+function renderAll() { renderMessages(); renderList(); renderMenu(); updSend(); }
 function updSend() { sendBtn.classList.toggle("has-text", promptEl.value.trim().length > 0); }
 
 /* ---------- связь с моделью ---------- */
-/* Если сайт открыт с твоего сервера, адрес берётся автоматически.
-   Для APK / локального файла подставляется адрес ниже. */
 var DEFAULT_API = "https://eurix.onrender.com";
 var apiUrl = (location.protocol.indexOf("http") === 0 ? location.origin : DEFAULT_API);
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-function askOnce(text) {
+function askOnce(text, mid) {
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, 90000);
   return fetch(apiUrl + "/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: text, model: "ferrumein14", history: pendingHistory }),
+    body: JSON.stringify({ text: text, model: mid, history: pendingHistory }),
     signal: ctrl.signal
   }).then(function (r) {
     clearTimeout(timer);
@@ -241,11 +296,11 @@ function askOnce(text) {
   }).catch(function (e) { clearTimeout(timer); throw e; });
 }
 
-function askModel(text, onWake, tries) {
+function askModel(text, mid, onWake, tries) {
   var wt = onWake ? setTimeout(onWake, 8000) : null;
   var left = tries || 3;
   function attempt() {
-    return askOnce(text).catch(function (e) {
+    return askOnce(text, mid).catch(function (e) {
       left -= 1;
       if (left <= 0) throw e;
       return sleep(3000).then(attempt);
@@ -258,6 +313,7 @@ function askModel(text, onWake, tries) {
 function send(text) {
   if (busy) return;
   var chat = active();
+  var mid = model;
   var first = !chat.messages.some(function (m) { return m.role === "user"; });
   pendingHistory = chat.messages.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.text; }).slice(-30);
   chat.messages.push({ role: "user", text: text });
@@ -267,7 +323,7 @@ function send(text) {
   save(); renderAll();
 
   busy = true; sendBtn.disabled = true;
-  askModel(text, function () { bot.text = "Думаю, это может занять до минуты..."; renderMessages(); }).then(function (d) {
+  askModel(text, mid, function () { bot.text = "Думаю, это может занять до минуты..."; renderMessages(); }).then(function (d) {
     if (d.pre) {
       bot.text = d.pre; renderMessages();
       return sleep(2000).then(function () { return d; });
@@ -301,7 +357,13 @@ $("composer").addEventListener("submit", function (e) {
   send(text);
 });
 
-fetch(apiUrl + "/ping").catch(function () {});
+/* если сервер не знает модель (нет pkl) - пометим как "скоро" */
+fetch(apiUrl + "/models").then(function (r) { return r.json(); }).then(function (list) {
+  MODELS_UI.forEach(function (m) { if (m.id && list.indexOf(m.id) < 0) m.soon = true; });
+  if (findModel(model).soon) model = MODELS_UI[0].id;
+  renderMenu();
+}).catch(function () {});
+
 renderAll();
 </script>
 </body>
