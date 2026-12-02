@@ -254,7 +254,9 @@ class ImageGen:
 
 GEN_TRIGGERS = ("сгенер", "нарису", "нарисов", "создай", "сделай", "покажи", "generate", "draw")
 GEN_WORDS = [("квадрат", 0, "квадрат"), ("круг", 1, "круг"), ("дерев", 2, "дерево"),
-             ("дом", 3, "домик"), ("eurix", 4, "eurix"), ("эурикс", 4, "eurix")]
+             ("дом", 3, "домик"), ("eurix", 4, "eurix"), ("эурикс", 4, "eurix"),
+             ("square", 0, "квадрат"), ("circle", 1, "круг"), ("tree", 2, "дерево"),
+             ("house", 3, "домик"), ("home", 3, "домик")]
 GEN = None
 
 
@@ -364,7 +366,12 @@ def find_age(history):
     return None
 
 
-def memory_answer(text, history, mem):
+def profile_name(p):
+    w = re.findall(r"[а-яё]{2,16}", (p or "").lower())
+    return w[0] if w else None
+
+
+def memory_answer(text, history, mem, profile=None):
     t = clean(text)
     fix = FIX_NOTE if SHOW_FIX_NOTE else ""
     age = parse_age_intro(t)
@@ -386,7 +393,7 @@ def memory_answer(text, history, mem):
         return {"pre": None, "text": got if got == want else want + fix}
     phrase = parse_ask(t)
     if phrase:
-        n = find_name(history)
+        n = find_name(history) or profile_name(profile)
         if n is None:
             return {"pre": None,
                     "text": "Ты пока не говорил мне своё имя. Напиши: меня зовут ..."}
@@ -469,12 +476,12 @@ def parse_math(text):
     return int(m.group(1)), m.group(2), int(m.group(3))
 
 
-def answer(text, model_name, history=None, mode=None):
+def answer(text, model_name, history=None, mode=None, name=None):
     g = gen_answer(text, force=(mode == "image"))
     if g is not None:
         return g
     chat, math, mem = get_parts(model_name)
-    mem_res = memory_answer(text, history or [], mem)
+    mem_res = memory_answer(text, history or [], mem, name)
     if mem_res is not None:
         return mem_res
     parsed = parse_math(text)
@@ -523,4 +530,5 @@ def ask():
     if not isinstance(hist, list):
         hist = []
     hist = [str(x)[:200] for x in hist[-30:]]
-    return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist, data.get("mode")))
+    return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist, data.get("mode"),
+                            str(data.get("name", ""))[:40]))
