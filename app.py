@@ -253,28 +253,65 @@ class ImageGen:
 
 
 GEN_TRIGGERS = ("сгенер", "нарису", "нарисов", "создай", "сделай", "покажи", "generate", "draw")
-GEN_WORDS = [("квадрат", 0, "квадрат"), ("круг", 1, "круг"), ("дерев", 2, "дерево"),
-             ("дом", 3, "домик"), ("eurix", 4, "eurix"), ("эурикс", 4, "eurix"),
-             ("square", 0, "квадрат"), ("circle", 1, "круг"), ("tree", 2, "дерево"),
-             ("house", 3, "домик"), ("home", 3, "домик")]
+GEN_FUZZY_TRIG = ("сгенерируй", "нарисуй", "generate")
+# дополнительные слова и формы к названиям классов из весов
+GEN_EXTRA = {
+    "квадрат": ["square"], "круг": ["circle", "кружок"], "дерево": ["дерев", "tree"],
+    "домик": ["дом", "house", "home"], "eurix": ["эурикс", "юрикс"],
+    "треугольник": ["треуг", "triangle"], "балкон": ["balcony"], "закат": ["sunset"],
+    "восход": ["рассвет", "sunrise"], "дождь": ["дожд", "rain"], "туман": ["fog", "mist"],
+    "ночь": ["ноч", "night"],
+}
 GEN = None
+
+
+def _sim(a, b):
+    return SequenceMatcher(None, a, b).ratio()
+
+
+def _is_trigger(t):
+    if t.startswith(GEN_TRIGGERS):
+        return True
+    return len(t) >= 5 and any(_sim(t, w) >= 0.8 for w in GEN_FUZZY_TRIG)
+
+
+def find_class(tokens):
+    """Слово (с опечатками) -> номер класса или None."""
+    vocab = []
+    for i, name in enumerate(GEN.classes):
+        for w in [name] + GEN_EXTRA.get(name, []):
+            vocab.append((w, i))
+    toks = [t for t in tokens if not _is_trigger(t)]
+    for t in toks:                                   # точное совпадение / начало слова
+        for w, i in vocab:
+            if len(w) >= 3 and t.startswith(w):
+                return i
+    best, best_i = 0.0, None
+    for t in toks:                                   # опечатки: Зкат, Зпкат, Хакат...
+        if len(t) < 4:
+            continue
+        for w, i in vocab:
+            if len(w) < 4:
+                continue
+            r = _sim(t, w)
+            if r > best and r >= (0.75 if min(len(t), len(w)) <= 4 else 0.7):
+                best, best_i = r, i
+    return best_i
 
 
 def gen_answer(text, force=False):
     """'сгенерируй дом' -> картинка; None, если это не команда рисования.
-    force=True (включён режим 'Генерация изображений'): достаточно написать 'дом'."""
+    force=True (режим 'Генерация изображений'): достаточно написать 'дом' (даже с опечаткой)."""
     if GEN is None:
         return None
     toks = re.findall(r"[a-zа-яё]+", text.lower())
-    if not force and not any(t.startswith(GEN_TRIGGERS) for t in toks):
+    if not force and not any(_is_trigger(t) for t in toks):
         return None
-    for t in toks:
-        for stem, cls, name in GEN_WORDS:
-            if t.startswith(stem):
-                return {"pre": "Рисую...", "text": "Вот " + name + ":",
-                        "image": GEN.png_data_url(cls)}
-    return {"pre": None,
-            "text": "Что нарисовать? Могу: квадрат, круг, дерево, домик, eurix."}
+    cls = find_class(toks)
+    if cls is not None:
+        return {"pre": "Рисую...", "text": "Вот " + GEN.classes[cls] + ":",
+                "image": GEN.png_data_url(cls)}
+    return {"pre": None, "text": "Что нарисовать? Могу: " + ", ".join(GEN.classes) + "."}
 
 
 NAME_RE = re.compile(r"[а-яё]{2,16}")
