@@ -615,11 +615,12 @@ def load_model(key, pkl, chat_prefix, chat_cls, math_prefix=None, mem_prefix=Non
         m["mem"] = MemNet(w, mem_prefix, act=act)
     MODELS[key] = m
 
-
 # Ferrumein (обязательная, она же запасная для math/mem)
 load_model("ferrumein14", "eurix_weights.pkl", "chat.", Chat, "math.", "mem.")
 # Cobalt (если нет cobalt_weights.pkl - просто не появится); act="relu", если ответы плохие
 load_model("cobalt", "cobalt_weights.pkl", "cobalt.", CobaltChat, act="relu")
+# Zinc (старшая модель 256x6 с таблицами, размышлением в столбик и калькулятором)
+load_model("zinc", "zinc_weights.pkl", "zinc.", ZincChat, act="relu")
 
 
 gp = os.path.join(HERE, "eurix_gen_weights.pkl")
