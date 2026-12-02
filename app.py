@@ -662,6 +662,11 @@ def answer(text, model_name, history=None, mode=None, name=None):
     g = gen_answer(text, force=(mode == "image"))
     if g is not None:
         return g
+    # <--- ВОТ СЮДА (сразу после проверки генерации картинок):
+    if model_name == "zinc":
+        chat, _, _ = get_parts(model_name)
+        return {"pre": None, "text": chat.reply(text)}
+    # <--- КОНЕЦ ВСТАВКИ
     chat, math, mem = get_parts(model_name)
     mem_res = memory_answer(text, history or [], mem, name)
     if mem_res is not None:
