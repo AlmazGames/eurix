@@ -31,8 +31,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .backdrop.open{opacity:1;visibility:visible}
 .drawer{position:fixed;top:0;left:0;width:min(300px,82vw);height:100dvh;background:var(--bg);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .22s;z-index:50;display:flex;flex-direction:column;padding:14px 12px}
 .drawer.open{transform:none}
-.view{flex:1;display:flex;flex-direction:column;min-height:0}
-.view[hidden]{display:none}
 .dhead{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 12px;border-bottom:1px solid var(--border);margin-bottom:10px}
 .dtitle{font-size:14px;font-weight:700}
 .dnew{padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer}
@@ -43,18 +41,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .item-title{flex:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rename-input{flex:1;min-width:0;padding:4px 8px;font-size:13.5px;font-family:inherit;border:1px solid var(--accent);border-radius:8px;outline:none}
 .rename-btn{width:26px;height:26px;border-radius:8px;border:none;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-.dfoot{border-top:1px solid var(--border);padding-top:8px;margin-top:8px;display:flex;align-items:center}
-.gear{width:40px;height:40px;border-radius:12px;border:none;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,color .15s}
-.gear svg{transition:transform .35s}
-.gear:hover{background:var(--surface);color:var(--text)}
-.gear:active svg{transform:rotate(60deg)}
-.back-btn{display:inline-flex;align-items:center;gap:4px;padding:6px 10px 6px 4px;border-radius:10px;border:none;background:transparent;color:var(--accent);font-size:14px;font-weight:600;cursor:pointer}
-.back-btn:active{background:var(--soft)}
-.settings-body{padding:4px 6px}
-.slabel{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
-.sinput{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-family:inherit;font-size:15px;outline:none}
-.sinput:focus{background:#fff;border-color:var(--accent)}
-.shint{margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.4}
 .stage{flex:1;position:relative;display:flex;flex-direction:column;min-height:0}
 .fade{position:sticky;top:0;height:44px;margin-bottom:-44px;background:linear-gradient(to bottom,#fff 0%,rgba(255,255,255,.88) 45%,rgba(255,255,255,0) 100%);pointer-events:none;z-index:10}
 .chat{flex:1;overflow-y:auto;padding:16px 16px 24px;display:flex;flex-direction:column;gap:18px}
@@ -63,148 +49,42 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 .msg.user{align-self:flex-end;max-width:82%;padding:10px 14px;border-radius:18px;background:var(--surface)}
 .msg.bot{align-self:flex-start;width:100%;color:#0f172a}
 .msg.bot.wait{color:var(--muted)}
+.gimg{display:block;margin-top:8px;width:160px;height:160px;image-rendering:pixelated;border-radius:10px;background:#0a0f0f}
 .down{position:absolute;right:16px;bottom:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:rgba(255,255,255,.96);color:var(--text);box-shadow:0 4px 14px rgba(0,0,0,.08);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;z-index:15}
 .down.visible{opacity:1;visibility:visible}
 .cwrap{position:relative;z-index:20;padding:8px 14px 14px;background:#fff}
-.composer{display:flex;align-items:flex-end;gap:8px;padding:7px 7px 7px 14px;border-radius:22px;background:var(--surface);border:1px solid var(--border)}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:7px 7px 7px 7px;border-radius:22px;background:var(--surface);border:1px solid var(--border)}
 .composer:focus-within{background:#fff;border-color:#cbd5e1}
 .input{flex:1;border:none;outline:none;background:transparent;color:var(--text);font-family:inherit;font-size:15px;line-height:1.4;max-height:120px;resize:none;padding:5px 0}
 .input::placeholder{color:var(--muted)}
 .send{width:36px;height:36px;border-radius:50%;border:none;background:#e2e6ec;color:#111827;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .send.has-text{background:#3b82f6;color:#000}
 .send:disabled{opacity:.6}
+.plus{width:36px;height:36px;border-radius:50%;border:none;background:#e9ecef;color:#111827;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .15s}
+.plus:active{transform:scale(.94)}
+.plus.open{transform:rotate(45deg)}
+.input{padding-left:4px}
+.plusmenu{position:absolute;left:14px;bottom:calc(100% - 2px);min-width:240px;padding:6px;border-radius:16px;background:var(--bg);border:1px solid var(--border);box-shadow:0 12px 30px rgba(0,0,0,.12);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .15s,transform .15s,visibility .15s;z-index:30}
+.plusmenu.open{opacity:1;visibility:visible;transform:none}
+.pm-item{width:100%;display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:11px;border:none;background:transparent;color:var(--text);font-family:inherit;font-size:14.5px;font-weight:500;text-align:left;cursor:pointer}
+.pm-item:active{background:var(--surface)}
+.modebar{display:none;margin:0 0 8px 4px}
+.modebar.on{display:flex}
+.bubble{display:inline-flex;align-items:center;gap:7px;padding:6px 8px 6px 11px;border-radius:999px;background:var(--soft);border:1px solid var(--accb);color:#1d4ed8;font-size:13px;font-weight:600;animation:in .16s ease}
+.bubble button{width:20px;height:20px;border-radius:50%;border:none;background:rgba(37,99,235,.14);color:#1d4ed8;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 @media (min-width:900px){
   .app{max-width:820px}
   .msg{font-size:16px}
   .msg.user{max-width:75%}
 }
-
-/* ---------- ТЕМЫ EURIX ---------- */
-body[data-theme="gray"]{
- --bg:#f5f5f6;--surface:#e9eaec;--hover:#dedfe2;--border:#d5d6da;--text:#202124;--muted:#70757d;--accent:#52565e;--soft:#e2e4e8;--accb:#b9bdc5;
-}
-body[data-theme="black"]{
- --bg:#101010;--surface:#1c1c1e;--hover:#29292c;--border:#303034;--text:#f4f4f5;--muted:#a1a1aa;--accent:#d4d4d8;--soft:#29292c;--accb:#55555b;
-}
-body[data-theme="black"] .fade {background:linear-gradient(to bottom,#101010 0%,rgba(16,16,16,.85) 45%,rgba(16,16,16,0) 100%);}
-body[data-theme="black"] .cwrap {background:#101010;}
-body[data-theme="black"] .msg.bot {color:var(--text);}
-body[data-theme="gray"] .fade {background:linear-gradient(to bottom,#f5f5f6 0%,rgba(245,245,246,.85) 45%,rgba(245,245,246,0) 100%);}
-body[data-theme="gray"] .cwrap {background:#f5f5f6;}
-body[data-theme="black"] .send.has-text {background:#d4d4d8;color:#111;}
-.theme-section{margin-top:16px}
-.theme-grid{display:grid;grid-template-columns:1fr;gap:9px;margin-top:10px}
-.theme-card{width:100%;display:flex;align-items:center;gap:12px;padding:11px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer;transition:transform .15s,border-color .2s,background .2s}
-.theme-card:active{transform:scale(.985)}
-.theme-card.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.theme-preview{width:66px;height:48px;flex-shrink:0;border-radius:10px;overflow:hidden;border:1px solid rgba(128,128,128,.25);position:relative}
-.theme-preview.gray{background:linear-gradient(135deg,#f5f5f6,#dedfe2)}
-.theme-preview.black{background:linear-gradient(135deg,#101010,#29292c)}
-.theme-preview:before{content:"";position:absolute;left:7px;top:7px;width:25px;height:6px;border-radius:4px;background:rgba(128,128,128,.45)}
-.theme-preview:after{content:"";position:absolute;left:7px;bottom:7px;width:42px;height:12px;border-radius:6px;background:rgba(128,128,128,.3)}
-.theme-card-text{display:flex;flex-direction:column;gap:3px;flex:1}
-.theme-card-text strong{font-size:14px}
-.theme-card-text small{font-size:12px;color:var(--muted)}
-.theme-check{font-size:16px;font-weight:700;opacity:0}
-.theme-card.selected .theme-check{opacity:1}
-
-
-/* ---------- ОТЧЁТЛИВАЯ ПОДСВЕТКА КНОПОК ---------- */
-button,.item,.theme-card {user-select:none;-webkit-user-select:none;transition:background-color .12s ease,border-color .12s ease,box-shadow .12s ease,transform .1s ease,color .12s ease;}
-@media (hover:hover) {
- button:not(:disabled):hover,.item:hover,.theme-card:hover {
-  background-color:rgba(255,255,255,.18);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
- }
- body[data-theme="gray"] button:not(:disabled):hover,body[data-theme="gray"] .item:hover,body[data-theme="gray"] .theme-card:hover {
-  background-color:rgba(0,0,0,.10);box-shadow:inset 0 0 0 1px rgba(0,0,0,.10);
- }
-}
-button:not(:disabled):active,.item:active,.theme-card:active {
- background-color:rgba(255,255,255,.25);
- box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
- transform:scale(.985);
-}
-body[data-theme="gray"] button:not(:disabled):active,body[data-theme="gray"] .item:active,body[data-theme="gray"] .theme-card:active {
- background-color:rgba(0,0,0,.13);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);
-}
-button:focus-visible,.item:focus-visible,.theme-card:focus-visible {outline:2px solid rgba(255,255,255,.45);outline-offset:2px;}
-
-/* Поля ввода не получают подсветку hover/active/focus */
-input,textarea {user-select:text;-webkit-user-select:text;}
-.sinput:hover,.sinput:focus,.sinput:focus-visible,.rename-input:hover,.rename-input:focus,.input:hover,.input:focus,.input:focus-visible {box-shadow:none;outline:none;}
-.sinput:focus {background:var(--surface);border-color:var(--border);}
-.composer:focus-within {background:transparent;border-color:var(--border);box-shadow:none;}
-
-@media (min-width:900px){
-  body{justify-content:stretch}
-  .app{max-width:none;width:100%;}
-  .topbar{padding:12px 24px;}
-  .left{gap:8px}
-  #newChat{margin-left:auto;}
-  .chat{width:min(100%,980px);margin:0 auto;padding-left:34px;padding-right:34px;}
-  .cwrap{width:min(100%,1000px);margin:0 auto;padding:10px 28px 18px;}
-}
-\n</style>
+</style>
 </head>
 <body>
 <div class="backdrop" id="backdrop"></div>
 
 <aside class="drawer" id="drawer">
-  <!-- вид 1: чаты -->
-  <div class="view" id="viewChats">
-    <div class="dhead"><span class="dtitle">Чаты</span><button class="dnew" id="dnew" type="button">+ Новый</button></div>
-    <div class="list" id="list"></div>
-    <div class="dfoot">
-      <button class="gear" id="gear" type="button" aria-label="Настройки">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-    </div>
-  </div>
-
-  <!-- вид 2: настройки -->
-  <div class="view" id="viewSettings" hidden>
-    <div class="dhead">
-      <button class="back-btn" id="sback" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Назад
-      </button>
-      <span class="dtitle">Настройки</span>
-    </div>
-    <div class="settings-body">
-      <label class="slabel" for="nick">Как Eurix должен к вам обращаться?</label>
-      <input class="sinput" id="nick" type="text" maxlength="20" placeholder="Ваше имя" autocomplete="off">
-      <p class="shint">Имя сохраняется в этом браузере. Eurix будет здороваться по имени и помнить его в новых чатах.</p>
-      <div class="theme-section">
-        <button class="theme-card" id="openThemes" type="button">
-          <div class="theme-preview gray"></div>
-          <div class="theme-card-text"><strong>Темы оформления</strong><small>Светлая · Темная</small></div>
-          <span>›</span>
-        </button>
-      </div>
-    </div>
-  </div>
- 
-  <!-- вид 3: темы -->
-  <div class="view" id="viewThemes" hidden>
-    <div class="dhead">
-      <button class="back-btn" id="tback" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Назад
-      </button>
-      <span class="dtitle">Темы</span>
-    </div>
-    <div class="settings-body">
-      <p class="shint" style="margin-top:0">Выберите оформление Eurix. Изменения применяются сразу.</p>
-      <div class="theme-grid" id="themeGrid">
-        <button class="theme-card" data-theme-choice="gray" type="button">
-          <div class="theme-preview gray"></div><div class="theme-card-text"><strong>Светлая</strong><small>Светлая и минималистичная</small></div><span class="theme-check">✓</span>
-        </button>
-        <button class="theme-card" data-theme-choice="black" type="button">
-          <div class="theme-preview black"></div><div class="theme-card-text"><strong>Темная</strong><small>Чистый тёмный стиль</small></div><span class="theme-check">✓</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
+  <div class="dhead"><span class="dtitle">Чаты</span><button class="dnew" id="dnew" type="button">+ Новый</button></div>
+  <div class="list" id="list"></div>
 </aside>
 
 <div class="app">
@@ -234,7 +114,23 @@ input,textarea {user-select:text;-webkit-user-select:text;}
   </div>
 
   <div class="cwrap">
+    <div class="plusmenu" id="plusMenu">
+      <button class="pm-item" id="pmImage" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>
+        <span>Сгенерировать изображение</span>
+      </button>
+    </div>
+    <div class="modebar" id="modebar">
+      <span class="bubble">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>
+        Генерация изображений
+        <button id="modeClose" type="button" aria-label="Выключить"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+      </span>
+    </div>
     <form class="composer" id="composer">
+      <button class="plus" id="plusBtn" type="button" aria-label="Меню">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
       <textarea class="input" id="prompt" rows="1" placeholder="Спросите что-нибудь..." autocomplete="off"></textarea>
       <button class="send" id="send" type="submit" aria-label="Отправить">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
@@ -244,10 +140,10 @@ input,textarea {user-select:text;-webkit-user-select:text;}
 </div>
 
 <script>
-var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1", NKEY = "eurix_name_v1";
+var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1";
 var $ = function (id) { return document.getElementById(id); };
 var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
-var busy = false, editingId = null, pendingHistory = [];
+var busy = false, editingId = null, pendingHistory = [], imageMode = false;
 
 /* ---------- СПИСОК МОДЕЛЕЙ: чтобы добавить новую, допиши строку ----------
    id   - ключ на сервере (MODELS в app.py)
@@ -269,11 +165,9 @@ function findModel(id) {
   return MODELS_UI[0];
 }
 var model = findModel(load(MKEY)).id;
-var userName = (load(NKEY) || "").trim();
 
 function hello() {
-  var who = userName ? ", " + userName : "";
-  return "Привет" + who + "! Я " + findModel(model).name + ". Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню.";
+  return "Привет! Я " + findModel(model).name + ". Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню.";
 }
 
 function newChat() {
@@ -310,6 +204,11 @@ function renderMessages() {
     var el = document.createElement("div");
     el.className = "msg " + m.role + (m.wait ? " wait" : "");
     el.textContent = m.text;
+    if (m.image) {
+      var im = document.createElement("img");
+      im.className = "gimg"; im.src = m.image; im.alt = "";
+      el.appendChild(im);
+    }
     chatEl.appendChild(el);
   });
   toBottom(false);
@@ -320,7 +219,6 @@ function renderMessages() {
 function renderMenu() {
   var box = $("menu");
   box.innerHTML = "";
-  $("modelLabel").textContent = findModel(model).name;
   MODELS_UI.forEach(function (m) {
     var d = document.createElement("div");
     var on = !m.soon && m.id === model;
@@ -344,8 +242,6 @@ function renderMenu() {
   });
 }
 
-function hasUserMsg(chat) { return chat.messages.some(function (m) { return m.role === "user"; }); }
-
 function setModel(id) {
   model = id;
   store(MKEY, id);
@@ -353,59 +249,19 @@ function setModel(id) {
   $("picker").classList.remove("open");
   var chat = active();
   /* если в чате ещё нет сообщений пользователя - обновим приветствие */
-  if (!hasUserMsg(chat)) {
+  if (!chat.messages.some(function (m) { return m.role === "user"; })) {
     chat.messages = [{ role: "bot", text: hello() }];
     save(); renderMessages();
   }
 }
 
-/* ---------- боковое меню: чаты / настройки ---------- */
-function showView(name) {
-  $("viewChats").hidden = name !== "chats";
-  $("viewSettings").hidden = name !== "settings";
-  $("viewThemes").hidden = name !== "themes";
-}
 function openDrawer(on) {
   $("drawer").classList.toggle("open", on);
   $("backdrop").classList.toggle("open", on);
-  if (!on) { editingId = null; renderList(); setTimeout(function () { showView("chats"); }, 230); }
+  if (!on) { editingId = null; renderList(); }
 }
-$("burger").addEventListener("click", function () { showView("chats"); openDrawer(true); });
+$("burger").addEventListener("click", function () { openDrawer(true); });
 $("backdrop").addEventListener("click", function () { openDrawer(false); });
-$("gear").addEventListener("click", function () {
-  $("nick").value = userName;
-  showView("settings");
-});
-$("sback").addEventListener("click", function () { showView("chats"); });
-$("openThemes").addEventListener("click", function () { showView("themes"); renderThemes(); });
-$("tback").addEventListener("click", function () { showView("settings"); });
-var THEME_KEY = "eurix_theme_v1";
-function applyTheme(theme) {
-  if (["gray","black"].indexOf(theme) < 0) theme = "gray";
-  document.body.setAttribute("data-theme", theme);
-  store(THEME_KEY, theme);
-  renderThemes();
-}
-function renderThemes() {
-  var chosen = load(THEME_KEY) || "gray";
-  document.querySelectorAll("[data-theme-choice]").forEach(function (card) {
-    card.classList.toggle("selected", card.getAttribute("data-theme-choice") === chosen);
-  });
-}
-document.querySelectorAll("[data-theme-choice]").forEach(function (card) {
-  card.addEventListener("click", function () { applyTheme(card.getAttribute("data-theme-choice")); });
-});
-applyTheme(load(THEME_KEY) || "gray");
-$("nick").addEventListener("input", function () {
-  userName = $("nick").value.replace(/\s+/g, " ").trim();
-  store(NKEY, userName);
-  /* пока в чате нет сообщений от пользователя - приветствие подстраивается под имя */
-  var chat = active();
-  if (!hasUserMsg(chat)) {
-    chat.messages = [{ role: "bot", text: hello() }];
-    save(); renderMessages();
-  }
-});
 
 function addChat() {
   var f = newChat();
@@ -459,13 +315,13 @@ var apiUrl = (location.protocol.indexOf("http") === 0 ? location.origin : DEFAUL
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-function askOnce(text, mid) {
+function askOnce(text, mid, mode) {
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, 90000);
   return fetch(apiUrl + "/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: text, model: mid, history: pendingHistory, name: userName }),
+    body: JSON.stringify({ text: text, model: mid, mode: mode, history: pendingHistory }),
     signal: ctrl.signal
   }).then(function (r) {
     clearTimeout(timer);
@@ -474,11 +330,11 @@ function askOnce(text, mid) {
   }).catch(function (e) { clearTimeout(timer); throw e; });
 }
 
-function askModel(text, mid, onWake, tries) {
+function askModel(text, mid, mode, onWake, tries) {
   var wt = onWake ? setTimeout(onWake, 8000) : null;
   var left = tries || 3;
   function attempt() {
-    return askOnce(text, mid).catch(function (e) {
+    return askOnce(text, mid, mode).catch(function (e) {
       left -= 1;
       if (left <= 0) throw e;
       return sleep(3000).then(attempt);
@@ -491,8 +347,8 @@ function askModel(text, mid, onWake, tries) {
 function send(text) {
   if (busy) return;
   var chat = active();
-  var mid = model;
-  var first = !hasUserMsg(chat);
+  var mid = model, mode = imageMode ? "image" : null;
+  var first = !chat.messages.some(function (m) { return m.role === "user"; });
   pendingHistory = chat.messages.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.text; }).slice(-30);
   chat.messages.push({ role: "user", text: text });
   if (first && !chat.custom) chat.title = text.length > 36 ? text.slice(0, 36) + "…" : text;
@@ -501,7 +357,7 @@ function send(text) {
   save(); renderAll();
 
   busy = true; sendBtn.disabled = true;
-  askModel(text, mid, function () { bot.text = "Думаю, это может занять до минуты..."; renderMessages(); }).then(function (d) {
+  askModel(text, mid, mode, function () { bot.text = "Думаю, это может занять до минуты..."; renderMessages(); }).then(function (d) {
     if (d.pre) {
       bot.text = d.pre; renderMessages();
       return sleep(2000).then(function () { return d; });
@@ -509,6 +365,7 @@ function send(text) {
     return d;
   }).then(function (d) {
     bot.text = d.text || "(пустой ответ)";
+    if (d.image) bot.image = d.image;
     bot.wait = false;
   }).catch(function () {
     bot.text = "Не получилось достучаться до модели. Попробуй ещё раз через минуту.";
@@ -518,6 +375,21 @@ function send(text) {
     save(); renderMessages();
   });
 }
+
+/* ---------- меню "+" и режим генерации изображений ---------- */
+function setPlus(on) {
+  $("plusMenu").classList.toggle("open", on);
+  $("plusBtn").classList.toggle("open", on);
+}
+function setImageMode(on) {
+  imageMode = on;
+  $("modebar").classList.toggle("on", on);
+  promptEl.placeholder = on ? "Квадрат, круг, дерево, домик, eurix..." : "Спросите что-нибудь...";
+}
+$("plusBtn").addEventListener("click", function (e) { e.stopPropagation(); setPlus(!$("plusMenu").classList.contains("open")); });
+$("pmImage").addEventListener("click", function () { setImageMode(true); setPlus(false); promptEl.focus(); });
+$("modeClose").addEventListener("click", function () { setImageMode(false); });
+document.addEventListener("click", function (e) { if (!$("plusMenu").contains(e.target)) setPlus(false); });
 
 promptEl.addEventListener("input", function () {
   promptEl.style.height = "auto";
