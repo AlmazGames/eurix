@@ -1,7 +1,7 @@
 import os
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")
-import re, pickle
+import re, pickle, zlib, struct, base64
 import numpy as np
 from difflib import SequenceMatcher
 from flask import Flask, request, jsonify, send_from_directory
@@ -147,20 +147,18 @@ class Chat(Net):
 
 
 class CobaltChat(Net):
-    """Cobalt: запрос как есть (регистр и знаки), жадная генерация, стоп на <END>.
-    Каждый шаг считается полным проходом по последним block токенам (без кэша):
-    модель крошечная, зато исключены расхождения кэша с обучением."""
+    """Cobalt: запрос как есть (регистр и знаки), жадная генерация, стоп на <END>."""
     def reply(self, question, temp=0.3, max_new=300):
         ids = self.encode("Q: " + question.strip() + "\nA:")
         out = ""
+        cache = self.new_cache()
         for _ in range(max_new):
-            nxt = int(np.argmax(self.last_logits(ids[-self.block:])))
+            nxt = int(np.argmax(self.next_logits(ids, cache, self.block)))
             ids.append(nxt)
             out += self.chars[nxt]
             if out.endswith("<END>") or out.endswith("\n\n") or "\nQ:" in out:
                 break
-        out = out.replace("<END>", "").split("\nQ:")[0]
-        return out.replace("\\n", "\n").strip()
+        return out.replace("<END>", "").split("\nQ:")[0].replace("\\n", "\n").strip()
 
 
 class MathNet(Net):
@@ -202,6 +200,79 @@ class MemNet(Net):
                 break
             out += ch
         return out.strip()
+
+
+class ImageGen:
+    """Условный генератор 20x20: метка класса + шум -> картинка."""
+    def __init__(self, pkl):
+        d = pickle.load(open(pkl, "rb"))
+        self.classes = list(d["classes"])
+        self.z_dim = int(d["z_dim"])
+        self.w = {k[4:]: v.astype(np.float32) for k, v in d.items() if k.startswith("gen.")}
+
+    @staticmethod
+    def _conv(x, w, b):
+        C, H, Wd = x.shape
+        O = w.shape[0]
+        xp = np.pad(x, ((0, 0), (1, 1), (1, 1)))
+        cols = np.stack([xp[:, i:i + H, j:j + Wd] for i in range(3) for j in range(3)], axis=1)
+        return (w.reshape(O, C * 9) @ cols.reshape(C * 9, H * Wd) + b[:, None]).reshape(O, H, Wd)
+
+    def _bn(self, x, p):
+        w = self.w
+        return ((x - w[p + ".running_mean"][:, None, None])
+                / np.sqrt(w[p + ".running_var"][:, None, None] + 1e-5)
+                * w[p + ".weight"][:, None, None] + w[p + ".bias"][:, None, None])
+
+    def image(self, cls):
+        w = self.w
+        relu = lambda x: np.maximum(x, 0)
+        z = np.random.randn(self.z_dim).astype(np.float32)
+        h = np.concatenate([z, w["label_emb.weight"][cls]])
+        h = relu(w["fc.0.weight"] @ h + w["fc.0.bias"])
+        h = relu(w["fc.2.weight"] @ h + w["fc.2.bias"])
+        h = relu(w["fc.4.weight"] @ h + w["fc.4.bias"])
+        x = h.reshape(128, 5, 5).repeat(2, 1).repeat(2, 2)
+        x = relu(self._bn(self._conv(x, w["net.1.weight"], w["net.1.bias"]), "net.2"))
+        x = x.repeat(2, 1).repeat(2, 2)
+        x = relu(self._bn(self._conv(x, w["net.5.weight"], w["net.5.bias"]), "net.6"))
+        x = self._conv(x, w["net.8.weight"], w["net.8.bias"])
+        x = (np.tanh(x) + 1) / 2
+        return (np.clip(x.transpose(1, 2, 0), 0, 1) * 255).astype(np.uint8)
+
+    def png_data_url(self, cls):
+        a = self.image(cls)
+        H, Wd, _ = a.shape
+        raw = b"".join(b"\x00" + a[y].tobytes() for y in range(H))
+        def chunk(t, d):
+            c = struct.pack(">I", len(d)) + t + d
+            return c + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", Wd, H, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        return "data:image/png;base64," + base64.b64encode(png).decode()
+
+
+GEN_TRIGGERS = ("сгенер", "нарису", "нарисов", "создай", "сделай", "покажи", "generate", "draw")
+GEN_WORDS = [("квадрат", 0, "квадрат"), ("круг", 1, "круг"), ("дерев", 2, "дерево"),
+             ("дом", 3, "домик"), ("eurix", 4, "eurix"), ("эурикс", 4, "eurix")]
+GEN = None
+
+
+def gen_answer(text, force=False):
+    """'сгенерируй дом' -> картинка; None, если это не команда рисования.
+    force=True (включён режим 'Генерация изображений'): достаточно написать 'дом'."""
+    if GEN is None:
+        return None
+    toks = re.findall(r"[a-zа-яё]+", text.lower())
+    if not force and not any(t.startswith(GEN_TRIGGERS) for t in toks):
+        return None
+    for t in toks:
+        for stem, cls, name in GEN_WORDS:
+            if t.startswith(stem):
+                return {"pre": "Рисую...", "text": "Вот " + name + ":",
+                        "image": GEN.png_data_url(cls)}
+    return {"pre": None,
+            "text": "Что нарисовать? Могу: квадрат, круг, дерево, домик, eurix."}
 
 
 NAME_RE = re.compile(r"[а-яё]{2,16}")
@@ -293,7 +364,7 @@ def find_age(history):
     return None
 
 
-def memory_answer(text, history, mem, profile_name=None):
+def memory_answer(text, history, mem):
     t = clean(text)
     fix = FIX_NOTE if SHOW_FIX_NOTE else ""
     age = parse_age_intro(t)
@@ -317,10 +388,6 @@ def memory_answer(text, history, mem, profile_name=None):
     if phrase:
         n = find_name(history)
         if n is None:
-            # имя из настроек (работает и в новом чате)
-            if profile_name:
-                N = profile_name[0].upper() + profile_name[1:]
-                return {"pre": "Вспоминаю...", "text": ASK_MAP[phrase].format(N=N)}
             return {"pre": None,
                     "text": "Ты пока не говорил мне своё имя. Напиши: меня зовут ..."}
         N = n[0].upper() + n[1:]
@@ -363,8 +430,15 @@ def load_model(key, pkl, chat_prefix, chat_cls, math_prefix=None, mem_prefix=Non
 
 # Ferrumein (обязательная, она же запасная для math/mem)
 load_model("ferrumein14", "eurix_weights.pkl", "chat.", Chat, "math.", "mem.")
-# Cobalt: act="relu" (в Colab у неё ReLU, с GELU получалась каша)
+# Cobalt (если нет cobalt_weights.pkl - просто не появится); act="relu", если ответы плохие
 load_model("cobalt", "cobalt_weights.pkl", "cobalt.", CobaltChat, act="relu")
+
+
+gp = os.path.join(HERE, "eurix_gen_weights.pkl")
+if os.path.exists(gp):
+    GEN = ImageGen(gp)
+else:
+    print("нет eurix_gen_weights.pkl - генерация картинок отключена")
 
 
 def get_parts(name):
@@ -395,9 +469,12 @@ def parse_math(text):
     return int(m.group(1)), m.group(2), int(m.group(3))
 
 
-def answer(text, model_name, history=None, profile_name=None):
+def answer(text, model_name, history=None, mode=None):
+    g = gen_answer(text, force=(mode == "image"))
+    if g is not None:
+        return g
     chat, math, mem = get_parts(model_name)
-    mem_res = memory_answer(text, history or [], mem, profile_name)
+    mem_res = memory_answer(text, history or [], mem)
     if mem_res is not None:
         return mem_res
     parsed = parse_math(text)
@@ -446,5 +523,4 @@ def ask():
     if not isinstance(hist, list):
         hist = []
     hist = [str(x)[:200] for x in hist[-30:]]
-    name = " ".join(str(data.get("name", "")).split())[:20] or None
-    return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist, name))
+    return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist, data.get("mode")))
