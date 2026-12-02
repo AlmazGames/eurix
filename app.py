@@ -161,6 +161,150 @@ class CobaltChat(Net):
         return out.replace("<END>", "").split("\nQ:")[0].replace("\\n", "\n").strip()
 
 
+class ZincChat(Net):
+    """Zinc-v0.1.8.1 (256x6): слоговый токенизатор, Post-LN, размышления в столбик, таблицы и калькулятор."""
+    def __init__(self, allw, prefix, n_layer=6, n_head=4, act="relu"):
+        super().__init__(allw, prefix, n_layer=n_layer, n_head=n_head, act=act)
+        self.last_math_turn = ""
+        self.last_raw_expr = ""
+        self.saved_name = None
+        self.smile_streak = 0
+        self.heart_streak = 0
+
+    def last_logits(self, ids):
+        # Post-LN архитектура (как в nn.TransformerEncoderLayer из PyTorch)
+        T = len(ids)
+        x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]
+        C = x.shape[1]
+        hs = C // self.n_head
+        mask = np.triu(np.ones((T, T)), 1).astype(bool)
+        for i in range(self.n_layer):
+            p = "blocks." + str(i)
+            qkv = self.lin(x, p + ".attn.qkv")
+            q = qkv[:, :C].reshape(T, self.n_head, hs).transpose(1, 0, 2)
+            k = qkv[:, C:2 * C].reshape(T, self.n_head, hs).transpose(1, 0, 2)
+            v = qkv[:, 2 * C:].reshape(T, self.n_head, hs).transpose(1, 0, 2)
+            s = (q @ k.transpose(0, 2, 1)) / np.sqrt(hs)
+            s[:, mask] = -1e9
+            o = (softmax(s) @ v).transpose(1, 0, 2).reshape(T, C)
+            x = self.ln(x + self.lin(o, p + ".attn.proj"), p + ".ln1")
+            ff = self.lin(self.act(self.lin(x, p + ".ff.0")), p + ".ff.2")
+            x = self.ln(x + ff, p + ".ln2")
+        x = self.ln(x[-1:], "ln")
+        return self.lin(x, "head")[0]
+
+    @staticmethod
+    def to_syllables(text):
+        vowels = "аеёиоуыэюяАЕЁИОУЫЭЮЯ"
+        def split_word(word):
+            v_idx = [i for i, ch in enumerate(word) if ch in vowels]
+            if len(v_idx) <= 1:
+                return word
+            parts, start = [], 0
+            for i in range(len(v_idx) - 1):
+                cut = v_idx[i] + 1
+                if v_idx[i + 1] - v_idx[i] > 2:
+                    cut += 1
+                parts.append(word[start:cut])
+                start = cut
+            parts.append(word[start:])
+            return "-".join(parts)
+        return re.sub(r'[а-яА-ЯёЁ]+', lambda m: split_word(m.group(0)), text)
+
+    def encode(self, s):
+        toks = re.findall(
+            r'<EOS>|<PAD>|User:|Zinc:|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?\n\-—: ]',
+            s
+        )
+        return [self.stoi[t] for t in toks if t in self.stoi]
+
+    def reply(self, question, temp=0.3, max_new=260):
+        text = question.strip()
+        if "<3" in text:
+            self.heart_streak += 1
+        else:
+            self.heart_streak = max(0, self.heart_streak - 1)
+        if "))" in text or ":)" in text:
+            self.smile_streak += 1
+        else:
+            self.smile_streak = max(0, self.smile_streak - 1)
+
+        if len(text) > 2 and text.isupper():
+            text = text.lower()
+
+        m_name = re.search(r'(?:меня зовут|мо[её] имя|зови меня)\s+([а-яА-ЯёЁa-zA-Z0-9_-]+)', text, flags=re.I)
+        if m_name:
+            cand = m_name.group(1)
+            self.saved_name = cand[0].upper() + cand[1:]
+            text = text[:m_name.start(1)] + "ххххх" + text[m_name.end(1):]
+        elif self.saved_name:
+            text = re.sub(rf'\b{re.escape(self.saved_name)}\b', "ххххх", text, flags=re.I)
+
+        if text:
+            text = text[0].upper() + text[1:]
+        for w_old, w_new in [("eurix", "Eurix"), ("эурикс", "Эурикс"), ("zinc", "Zinc"), ("cobalt", "Cobalt"), ("ferrumein", "Ferrumein")]:
+            text = re.sub(rf'\b{w_old}\b', w_new, text, flags=re.I)
+
+        low = text.lower()
+        m_math = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
+        is_math = bool(m_math) or ("вычти" in low)
+        is_recalc = any(w in low for w in ["неправильно", "пересчитай", "калькулятором", "ошибка"])
+        if m_math:
+            self.last_raw_expr = f"{m_math.group(1)}{m_math.group(2)}{m_math.group(3)}"
+
+        q_syll = self.to_syllables(text)
+        if is_recalc and self.last_math_turn:
+            prompt = f"{self.last_math_turn}\nUser: {q_syll}\nZinc:"
+        else:
+            prompt = f"User: {q_syll}\nZinc:"
+
+        ids = self.encode(prompt)[-self.block:]
+        out_tokens = []
+        for _ in range(max_new):
+            logits = self.last_logits(ids[-self.block:])
+            nxt = int(np.argmax(logits))
+            tok_str = self.chars[nxt]
+            if tok_str in ["<EOS>", "User:"]:
+                break
+            ids.append(nxt)
+            out_tokens.append(tok_str)
+
+        raw = "".join(out_tokens).strip().rstrip("-")
+        if is_math:
+            self.last_math_turn = f"User: {q_syll}\nZinc: {raw} <EOS>"
+
+        # Склеиваем слоги обратно в целые слова
+        lines = []
+        for line in raw.split("\n"):
+            if line.strip().startswith("| ---"):
+                lines.append(line)
+            else:
+                lines.append(re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', line).replace("сайтчат", "сайт-чат"))
+        pretty = "\n".join(lines)
+
+        # Разворот [REV:58] -> 85 и вызов калькулятора [CALC_LAST]
+        pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty)
+        if "[CALC_LAST]" in pretty and self.last_raw_expr:
+            expr = self.last_raw_expr
+            if "+" in expr:
+                a, b = map(int, expr.split("+"))
+                pretty = pretty.replace("[CALC_LAST]", f"\n[Калькулятор]: {a} + {b} = {a + b}")
+            elif "-" in expr:
+                a, b = map(int, expr.split("-"))
+                pretty = pretty.replace("[CALC_LAST]", f"\n[Калькулятор]: {a} - {b} = {a - b}")
+
+        if self.saved_name:
+            pretty = pretty.replace("ххххх", self.saved_name)
+        else:
+            pretty = pretty.replace(", ххххх", "").replace("ххххх", "друг")
+
+        if "| Числа |" not in pretty and "[Калькулятор]" not in pretty:
+            if self.heart_streak >= 1 and "<3" not in pretty:
+                pretty = pretty.rstrip(".!") + " <3 ❤️"
+            elif self.smile_streak >= 2 and not pretty.endswith("))"):
+                pretty = pretty.rstrip(".!") + " )) 😊"
+        return pretty
+
 class MathNet(Net):
     def gen(self, prompt, n):
         ids = self.encode(prompt)
