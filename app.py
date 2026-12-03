@@ -207,15 +207,15 @@ class ZincChat(Net):
                 start = cut
             parts.append(word[start:])
             return "-".join(parts)
-        return re.sub(r"[а-яА-ЯёЁ]+", lambda m: split_word(m.group(0)), text)
+        return re.sub(r'[а-яА-ЯёЁ]+', lambda m: split_word(m.group(0)), text)
 
     def syll_safe(self, text):
-        return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r"(\[[А-ЯA-Z_:]+\])", text))
+        return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
 
     def encode(self, s):
         toks = re.findall(
-            r"<EOS>|<PAD>|User:|Zinc:|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?
-\-—: ]",
+            r'<EOS>|<PAD>|User:|Zinc:|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?
+\-—: ]',
             s
         )
         return [self.stoi[t] for t in toks if t in self.stoi]
@@ -231,22 +231,22 @@ class ZincChat(Net):
         else:
             self.smile_streak = max(0, self.smile_streak - 1)
 
-        text = re.sub(r"(<3+|:\)+|\)+)", "", raw_q).strip()
+        text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
         if len(text) > 2 and text.isupper():
             text = text.lower()
 
-        m_age = re.search(r"(?:мне|мой возраст)\s+(\d{1,3})(?:\s*(?:лет|год|года))?", text, flags=re.I)
+        m_age = re.search(r'(?:мне|мой возраст)\s+(\d{1,3})(?:\s*(?:лет|год|года))?', text, flags=re.I)
         if m_age:
             self.saved_age = m_age.group(1)
             text = text[:m_age.start(1)] + "[AGE]" + text[m_age.end(1):]
 
         task_name = None
-        m_task = re.search(r"(?:^|\s)[уУ]\s+([а-яА-ЯёЁa-zA-Z]+)\s+было", text)
+        m_task = re.search(r'(?:^|\s)[уУ]\s+([а-яА-ЯёЁa-zA-Z]+)\s+было', text)
         if m_task and m_task.group(1).lower() not in ["меня", "него", "неё", "нас", "них"]:
             task_name = m_task.group(1)[0].upper() + m_task.group(1)[1:]
             text = text[:m_task.start(1)] + "ххххх" + text[m_task.end(1):]
         else:
-            for pat in [r"(?:меня зовут|мо[её] имя|зови меня)\s+([а-яА-ЯёЁa-zA-Z0-9_-]+)", r"(?:^|[!.,?\s])я\s+([а-яА-ЯёЁa-zA-Z0-9_-]+)(?=$|[!.,?\s)])"]:
+            for pat in [r'(?:меня зовут|мо[её] имя|зови меня)\s+([а-яА-ЯёЁa-zA-Z0-9_-]+)', r'(?:^|[!.,?\s])я\s+([а-яА-ЯёЁa-zA-Z0-9_-]+)(?=$|[!.,?\s)])']:
                 m = re.search(pat, text, flags=re.I)
                 if m and m.group(1).lower() not in ["тут", "здесь", "хорошо", "отлично", "супер", "нормально", "норм", "готов", "дома", "всё"]:
                     self.saved_name = m.group(1)[0].upper() + m.group(1)[1:]
@@ -254,13 +254,13 @@ class ZincChat(Net):
                     break
             else:
                 if self.saved_name:
-                    text = re.sub(rf"{re.escape(self.saved_name)}", "ххххх", text, flags=re.I)
+                    text = re.sub(rf'{re.escape(self.saved_name)}', "ххххх", text, flags=re.I)
 
         for w1, w2 in [("eurix", "Eurix"), ("эурикс", "Эурикс"), ("zinc", "Zinc"), ("cobalt", "Cobalt"), ("ferrumein", "Ferrumein")]:
-            text = re.sub(rf"{w1}", w2, text, flags=re.I)
+            text = re.sub(rf'{w1}', w2, text, flags=re.I)
 
         low = text.lower().strip("!?., ")
-        mm = re.search(r"(\d+)\s*([+-])\s*(\d+)", text)
+        mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
         is_word_task = ("было" in low and "сколько" in low)
         is_math = bool(mm) or ("вычти" in low) or is_word_task
         is_recalc = any(w in low for w in ["неправильно", "пересчитай", "калькулятором", "ошибка"])
@@ -271,7 +271,7 @@ class ZincChat(Net):
             self.last_raw_expr = f"{mm.group(1)}{mm.group(2)}{mm.group(3)}"
 
         if low in ["хорошо", "отлично", "нормально", "норм", "супер"]:
-            q_syll = f"{self.to_syllables(low)} {"[ПОСЛЕ_ВОПРОСА]" if self.asked_mood else "[БЕЗ_ВОПРОСА]"}"
+            q_syll = f"{self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}"
         else:
             q_syll = self.syll_safe(text)
 
@@ -310,19 +310,19 @@ Zinc:"
 Zinc: {raw} <EOS>"
 
         lines = [
-            l if l.strip().startswith("| ---") else re.sub(r"(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])", "", l).replace("сайтчат", "сайт-чат")
+            l if l.strip().startswith("| ---") else re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', l).replace("сайтчат", "сайт-чат")
             for l in raw.split("
 ")
         ]
         pretty = "
 ".join(lines).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
         self.asked_mood = any(q in pretty.lower() for q in ["как у тебя дела", "как твои дела", "как проходит день", "как сам", "как ты сегодня", "как твоё настроение", "как ты?"])
-        pretty = re.sub(r"\[REV:(\d+)\]", lambda m: m.group(1)[::-1], pretty)
+        pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty)
 
         if "[CALC_LAST]" in pretty and self.last_raw_expr:
-            a, b = map(int, re.split(r"[+-]", self.last_raw_expr))
+            a, b = map(int, re.split(r'[+-]', self.last_raw_expr))
             pretty = pretty.replace("[CALC_LAST]", f"
-[Калькулятор]: {a} {"+" if "+" in self.last_raw_expr else "-"} {b} = {a + b if "+" in self.last_raw_expr else a - b}")
+[Калькулятор]: {a} {'+' if '+' in self.last_raw_expr else '-'} {b} = {a + b if '+' in self.last_raw_expr else a - b}")
 
         active_name = task_name or self.saved_name
         pretty = pretty.replace("ххххх", active_name) if active_name else pretty.replace(", ххххх", "").replace("ххххх", "друг")
