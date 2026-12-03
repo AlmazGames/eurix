@@ -214,8 +214,7 @@ class ZincChat(Net):
 
     def encode(self, s):
         toks = re.findall(
-            r'<EOS>|<PAD>|User:|Zinc:|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?
-\-—: ]',
+            r'<EOS>|<PAD>|User:|Zinc:|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?\n\-—: ]',
             s
         )
         return [self.stoi[t] for t in toks if t in self.stoi]
@@ -235,7 +234,7 @@ class ZincChat(Net):
         if len(text) > 2 and text.isupper():
             text = text.lower()
 
-        m_age = re.search(r'(?:мне|мой возраст)\s+(\d{1,3})(?:\s*(?:лет|год|года))?', text, flags=re.I)
+        m_age = re.search(r'(?:мне|мой возраст)\s+(\d{1,3})(?:\s*(?:лет|год|года))?\b', text, flags=re.I)
         if m_age:
             self.saved_age = m_age.group(1)
             text = text[:m_age.start(1)] + "[AGE]" + text[m_age.end(1):]
@@ -254,10 +253,10 @@ class ZincChat(Net):
                     break
             else:
                 if self.saved_name:
-                    text = re.sub(rf'{re.escape(self.saved_name)}', "ххххх", text, flags=re.I)
+                    text = re.sub(rf'\b{re.escape(self.saved_name)}\b', "ххххх", text, flags=re.I)
 
         for w1, w2 in [("eurix", "Eurix"), ("эурикс", "Эурикс"), ("zinc", "Zinc"), ("cobalt", "Cobalt"), ("ferrumein", "Ferrumein")]:
-            text = re.sub(rf'{w1}', w2, text, flags=re.I)
+            text = re.sub(rf'\b{w1}\b', w2, text, flags=re.I)
 
         low = text.lower().strip("!?., ")
         mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
@@ -275,10 +274,7 @@ class ZincChat(Net):
         else:
             q_syll = self.syll_safe(text)
 
-        prompt = f"{self.last_math_turn}
-User: {q_syll}
-Zinc:" if (is_recalc and self.last_math_turn) else f"User: {q_syll}
-Zinc:"
+        prompt = f"{self.last_math_turn}\nUser: {q_syll}\nZinc:" if (is_recalc and self.last_math_turn) else f"User: {q_syll}\nZinc:"
         ids = self.encode(prompt)[-self.block:]
         out_tokens = []
 
@@ -306,23 +302,19 @@ Zinc:"
 
         raw = "".join(out_tokens).strip().rstrip("-")
         if is_math:
-            self.last_math_turn = f"User: {q_syll}
-Zinc: {raw} <EOS>"
+            self.last_math_turn = f"User: {q_syll}\nZinc: {raw} <EOS>"
 
         lines = [
             l if l.strip().startswith("| ---") else re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', l).replace("сайтчат", "сайт-чат")
-            for l in raw.split("
-")
+            for l in raw.split("\n")
         ]
-        pretty = "
-".join(lines).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
+        pretty = "\n".join(lines).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
         self.asked_mood = any(q in pretty.lower() for q in ["как у тебя дела", "как твои дела", "как проходит день", "как сам", "как ты сегодня", "как твоё настроение", "как ты?"])
         pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty)
 
         if "[CALC_LAST]" in pretty and self.last_raw_expr:
             a, b = map(int, re.split(r'[+-]', self.last_raw_expr))
-            pretty = pretty.replace("[CALC_LAST]", f"
-[Калькулятор]: {a} {'+' if '+' in self.last_raw_expr else '-'} {b} = {a + b if '+' in self.last_raw_expr else a - b}")
+            pretty = pretty.replace("[CALC_LAST]", f"\n[Калькулятор]: {a} {'+' if '+' in self.last_raw_expr else '-'} {b} = {a + b if '+' in self.last_raw_expr else a - b}")
 
         active_name = task_name or self.saved_name
         pretty = pretty.replace("ххххх", active_name) if active_name else pretty.replace(", ххххх", "").replace("ххххх", "друг")
