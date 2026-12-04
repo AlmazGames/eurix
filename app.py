@@ -162,6 +162,9 @@ class CobaltChat(Net):
 
 
 class ZincChat(Net):
+    RUDE_RE = re.compile(r'\b(фигн\w*|херн\w*|нафиг\w*|нахрен\w*|блин\w*|сук\w*|бля\w*|пизд\w*|хуй\w*|еба\w*|дурак\w*|идиот\w*|туп\w*|говно\w*)\b', flags=re.I)
+    DISPUTE_RE = re.compile(r'(не верю|неверно|неправильно|думаю будет|будет \d+|ошибаешься|ты не прав)', flags=re.I)
+
     def __init__(self, allw, prefix, n_layer=6, n_head=4, act="relu"):
         super().__init__(allw, prefix, n_layer=n_layer, n_head=n_head, act=act)
         self.last_math_turn = ""
@@ -171,6 +174,7 @@ class ZincChat(Net):
         self.smile_streak = 0
         self.heart_streak = 0
         self.asked_mood = False
+        self.had_math_or_task = False
 
     def last_logits(self, ids):
         T = len(ids)
@@ -214,12 +218,12 @@ class ZincChat(Net):
 
     def encode(self, s):
         toks = re.findall(
-            r'<EOS>|<PAD>|User:|Zinc:|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?\n\-—: ]',
+            r'<EOS>|<PAD>|User:|Zinc:|\[DISPUTE\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?\n\-—: ]',
             s
         )
         return [self.stoi[t] for t in toks if t in self.stoi]
 
-    def reply(self, question, temp=0.95, max_new=220):
+    def reply(self, question, temp=0.85, max_new=240):
         raw_q = question.strip()
         if "<3" in raw_q:
             self.heart_streak += 1
@@ -240,7 +244,7 @@ class ZincChat(Net):
             text = text[:m_age.start(1)] + "[AGE]" + text[m_age.end(1):]
 
         task_name = None
-        m_task = re.search(r'(?:^|\s)[уУ]\s+([а-яА-ЯёЁa-zA-Z]+)\s+было', text)
+        m_task = re.search(r'(?:^|\s)[уУ]\s+([а-яА-ЯёЁa-zA-Z]+)\s+(?:было|\d+)', text)
         if m_task and m_task.group(1).lower() not in ["меня", "него", "неё", "нас", "них"]:
             task_name = m_task.group(1)[0].upper() + m_task.group(1)[1:]
             text = text[:m_task.start(1)] + "ххххх" + text[m_task.end(1):]
@@ -260,22 +264,27 @@ class ZincChat(Net):
 
         low = text.lower().strip("!?., ")
         mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
-        is_word_task = ("было" in low and "сколько" in low)
-        is_math = bool(mm) or ("вычти" in low) or is_word_task
-        is_recalc = any(w in low for w in ["неправильно", "пересчитай", "калькулятором", "ошибка"])
-        is_table = ("сравни" in low) or ("что больше" in low)
-        is_strict = is_math or is_recalc or is_table
-
         if mm:
             self.last_raw_expr = f"{mm.group(1)}{mm.group(2)}{mm.group(3)}"
 
-        if low in ["хорошо", "отлично", "нормально", "норм", "супер"]:
+        is_logic_or_task = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "что больше"]) or bool(mm)
+        if is_logic_or_task:
+            self.had_math_or_task = True
+
+        if self.RUDE_RE.search(low):
+            q_syll = "[RUDE]"
+            is_strict = False
+        elif self.had_math_or_task and self.DISPUTE_RE.search(low) and not is_logic_or_task:
+            q_syll = "[DISPUTE]"
+            is_strict = False
+        elif low in ["хорошо", "отлично", "нормально", "норм", "супер", "плохо", "грустно", "устал"]:
             q_syll = f"{self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}"
+            is_strict = False
         else:
             q_syll = self.syll_safe(text)
+            is_strict = is_logic_or_task
 
-        prompt = f"{self.last_math_turn}\nUser: {q_syll}\nZinc:" if (is_recalc and self.last_math_turn) else f"User: {q_syll}\nZinc:"
-        ids = self.encode(prompt)[-self.block:]
+        ids = self.encode(f"User: {q_syll}\nZinc:")[-self.block:]
         out_tokens = []
 
         age_id = self.stoi.get("[AGE]")
@@ -286,9 +295,10 @@ class ZincChat(Net):
             if age_id is not None and not allow_age:
                 logits[age_id] = -1e9
 
-            if not is_strict and step_i <= 1:
-                probs = softmax(logits / 1.1)
-                top_idx = np.argsort(probs)[-5:]
+            # Выбираем вариант только на первом токене ответа (step_i == 0), дальше — чистый argmax!
+            if not is_strict and step_i == 0:
+                probs = softmax(logits / temp)
+                top_idx = np.argsort(probs)[-3:]
                 top_p = probs[top_idx] / probs[top_idx].sum()
                 nxt = int(np.random.choice(top_idx, p=top_p))
             else:
@@ -301,7 +311,7 @@ class ZincChat(Net):
             out_tokens.append(tok_str)
 
         raw = "".join(out_tokens).strip().rstrip("-")
-        if is_math:
+        if mm:
             self.last_math_turn = f"User: {q_syll}\nZinc: {raw} <EOS>"
 
         lines = [
@@ -309,7 +319,10 @@ class ZincChat(Net):
             for l in raw.split("\n")
         ]
         pretty = "\n".join(lines).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
-        self.asked_mood = any(q in pretty.lower() for q in ["как у тебя дела", "как твои дела", "как проходит день", "как сам", "как ты сегодня", "как твоё настроение", "как ты?"])
+        pretty = re.sub(r'(^|\s)-([а-яА-ЯёЁ])', r'\1\2', pretty)
+        pretty = re.sub(r'([а-яА-ЯёЁ])-(?=\s|$)', r'\1', pretty)
+
+        self.asked_mood = pretty.strip().endswith("?")
         pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty)
 
         if "[CALC_LAST]" in pretty and self.last_raw_expr:
