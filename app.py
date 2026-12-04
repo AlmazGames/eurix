@@ -175,6 +175,7 @@ class ZincChat(Net):
         self.heart_streak = 0
         self.asked_mood = False
         self.had_math_or_task = False
+        self.last_reply = ""
 
     def last_logits(self, ids):
         T = len(ids)
@@ -218,12 +219,12 @@ class ZincChat(Net):
 
     def encode(self, s):
         toks = re.findall(
-            r'<EOS>|<PAD>|User:|Zinc:|\[DISPUTE\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[|+=.,!?\n\-—: ]',
+            r'<EOS>|<PAD>|User:|Zinc:|\[DISPUTE\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—: ]',
             s
         )
         return [self.stoi[t] for t in toks if t in self.stoi]
 
-    def reply(self, question, temp=0.85, max_new=240):
+    def reply(self, question, temp=0.95, max_new=240):
         raw_q = question.strip()
         if "<3" in raw_q:
             self.heart_streak += 1
@@ -267,7 +268,7 @@ class ZincChat(Net):
         if mm:
             self.last_raw_expr = f"{mm.group(1)}{mm.group(2)}{mm.group(3)}"
 
-        is_logic_or_task = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "что больше"]) or bool(mm)
+        is_logic_or_task = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "таблиц", "что больше"]) or bool(mm)
         if is_logic_or_task:
             self.had_math_or_task = True
 
@@ -284,44 +285,44 @@ class ZincChat(Net):
             q_syll = self.syll_safe(text)
             is_strict = is_logic_or_task
 
-        ids = self.encode(f"User: {q_syll}\nZinc:")[-self.block:]
-        out_tokens = []
-
         age_id = self.stoi.get("[AGE]")
         allow_age = ("[AGE]" in text) or ("лет" in low) or ("возраст" in low)
 
-        for step_i in range(max_new):
-            logits = self.last_logits(ids[-self.block:])
-            if age_id is not None and not allow_age:
-                logits[age_id] = -1e9
+        pretty = ""
+        for attempt in range(3):
+            ids = self.encode(f"User: {q_syll}\nZinc:")[-self.block:]
+            out_tokens = []
+            for step_i in range(max_new):
+                logits = self.last_logits(ids[-self.block:])
+                if age_id is not None and not allow_age:
+                    logits[age_id] = -1e9
 
-            # Выбираем вариант только на первом токене ответа (step_i == 0), дальше — чистый argmax!
-            if not is_strict and step_i == 0:
-                probs = softmax(logits / temp)
-                top_idx = np.argsort(probs)[-3:]
-                top_p = probs[top_idx] / probs[top_idx].sum()
-                nxt = int(np.random.choice(top_idx, p=top_p))
-            else:
-                nxt = int(np.argmax(logits))
+                if not is_strict and step_i == 1:
+                    probs = softmax(logits / (temp + attempt * 0.25))
+                    top_idx = np.argsort(probs)[-4:]
+                    top_p = probs[top_idx] / probs[top_idx].sum()
+                    nxt = int(np.random.choice(top_idx, p=top_p))
+                else:
+                    nxt = int(np.argmax(logits))
 
-            tok_str = self.chars[nxt]
-            if tok_str in ["<EOS>", "User:"]:
+                tok_str = self.chars[nxt]
+                if tok_str in ["<EOS>", "User:"]:
+                    break
+                ids.append(nxt)
+                out_tokens.append(tok_str)
+
+            raw = "".join(out_tokens).strip().rstrip("-")
+            lines = [
+                l if l.strip().startswith("| ---") else re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', l).replace("сайтчат", "сайт-чат")
+                for l in raw.split("\n")
+            ]
+            pretty = "\n".join(lines).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
+            pretty = re.sub(r'(^|\s)-([а-яА-ЯёЁ])', r'\1\2', pretty)
+            pretty = re.sub(r'([а-яА-ЯёЁ])-(?=\s|$)', r'\1', pretty)
+            if is_strict or pretty != self.last_reply:
                 break
-            ids.append(nxt)
-            out_tokens.append(tok_str)
 
-        raw = "".join(out_tokens).strip().rstrip("-")
-        if mm:
-            self.last_math_turn = f"User: {q_syll}\nZinc: {raw} <EOS>"
-
-        lines = [
-            l if l.strip().startswith("| ---") else re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', l).replace("сайтчат", "сайт-чат")
-            for l in raw.split("\n")
-        ]
-        pretty = "\n".join(lines).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
-        pretty = re.sub(r'(^|\s)-([а-яА-ЯёЁ])', r'\1\2', pretty)
-        pretty = re.sub(r'([а-яА-ЯёЁ])-(?=\s|$)', r'\1', pretty)
-
+        self.last_reply = pretty
         self.asked_mood = pretty.strip().endswith("?")
         pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty)
 
