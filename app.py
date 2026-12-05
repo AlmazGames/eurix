@@ -197,7 +197,7 @@ class ZincChat(Net):
         return re.sub(r'[а-яА-ЯёЁ]+', lambda m: sw(m.group(0)), text)
     def syll_safe(self, text): return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
     def encode(self, s):
-        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—: ]', s)
+        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[GAME_NAME\]|\[GAME_DESC\]|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—: ]', s)
         return [self.stoi[t] for t in toks if t in self.stoi]
     @staticmethod
     def is_gibberish(t):
@@ -236,26 +236,30 @@ class ZincChat(Net):
         low = text.lower().strip("!?., ")
         if self.pending_game:
             desc = re.sub(r'^(это\s+)?(игра\s+)?(про\s+)?', '', text.strip("!. "), flags=re.I).strip()
-            g_name = self.pending_game
-            self.games_db[g_name.lower()] = (g_name, desc)
-            self.memory["facts"].append(f"игра {g_name} (про {desc})")
+            g_nom = re.sub(r'(ию|у|ю)$', lambda m: 'ия' if m.group(1)=='ию' else ('а' if m.group(1)=='у' else 'я'), self.pending_game)
+            self.games_db[g_nom.lower()] = (g_nom, desc)
+            self.memory["facts"].append(f"игра {g_nom} (про {desc})")
             self.pending_game = None
-            return f"Супер, записал в память! Теперь я знаю, что {g_name} — это игра про {desc} :)"
+            _, ans = self.run_gen(f"User: {self.to_syllables('игразапомни')}\nZinc:", False)
+            return ans.replace("[GAME_NAME]", g_nom).replace("[GAME_DESC]", desc)
         m_g_ask = re.search(r'(?:про что|ты помнишь(?:\s+игру)?)\s+([а-яА-ЯёЁa-zA-Z0-9\s-]{2,25})', low)
         if m_g_ask:
             q_g = m_g_ask.group(1).strip()
             for k_g, (orig_g, desc_g) in self.games_db.items():
                 if q_g in k_g or k_g in q_g or q_g[:4] == k_g[:4]:
-                    return f"Конечно помню! {orig_g} — это игра про {desc_g}, ты мне сам рассказывал :)"
+                    _, ans = self.run_gen(f"User: {self.to_syllables('играрасскажи')}\nZinc:", False)
+                    return ans.replace("[GAME_NAME]", orig_g).replace("[GAME_DESC]", desc_g)
         m_play = re.search(r'(?:я\s+)?играю\s+в\s+([а-яА-ЯёЁa-zA-Z0-9\s-]{2,25})', text.strip("!. "), flags=re.I)
         if m_play:
             g_raw = m_play.group(1).strip()
             if not any(x in g_raw.lower() for x in ["майнкрафт", "бравл старс", "бравл"]):
                 for k_g, (orig_g, desc_g) in self.games_db.items():
                     if g_raw.lower()[:4] == k_g[:4]:
-                        return f"О, снова в {orig_g}! Помню, это игра про {desc_g} :)"
+                        _, ans = self.run_gen(f"User: {self.to_syllables('играрасскажи')}\nZinc:", False)
+                        return ans.replace("[GAME_NAME]", orig_g).replace("[GAME_DESC]", desc_g)
                 self.pending_game = g_raw
-                return f"Ого, я ещё не слышал про {g_raw}! А что это за игра? Про что она? Расскажи, и я запомню!"
+                _, ans = self.run_gen(f"User: {self.to_syllables('играспроси')}\nZinc:", False)
+                return ans.replace("[GAME_NAME]", g_raw)
 
         m_rem = re.match(r'^(?:запомни|запиши)(?:,\s*что|\s+что)?\s+(.+)$', text, flags=re.I)
         if m_rem:
