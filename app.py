@@ -220,6 +220,9 @@ class ZincChat(Net):
         ids = self.encode(prompt)[-140:]; out = []
         for si in range(max_new):
             lg = self.last_logits(ids[-140:])
+            for bad_tok in ["[GAME_NAME]", "[GAME_DESC]", "[MEM_QUOTE]", "[MOOD_W]", "[AGE]"]:
+                if bad_tok in self.stoi and bad_tok not in prompt and not any(k in prompt for k in ["игра", "[MEM_", "[RECALL_", "веткауточни", "[AGE]"]):
+                    lg[self.stoi[bad_tok]] = -1e9
             if not is_st and si == 1:
                 probs = softmax(lg / temp); ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum(); nxt = int(np.random.choice(ti, p=tp))
             else: nxt = int(np.argmax(lg))
