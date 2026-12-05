@@ -169,6 +169,8 @@ class ZincChat(Net):
         self.last_task_turn = self.last_raw_expr = self.last_reply = self.last_dialog_turn = self.custom_word = ""
         self.memory = {"name": None, "age": None, "facts": []}
         self.user_msgs = []
+        self.games_db = {}
+        self.pending_game = None
         self.smile_streak = self.heart_streak = self.name_turn_cd = 0
         self.asked_mood = self.awaiting_clarify = False
     def last_logits(self, ids):
@@ -214,10 +216,10 @@ class ZincChat(Net):
                 if p.get("extract", "").strip(): return p["extract"].strip()
         except Exception: return None
         return None
-    def run_gen(self, prompt, is_st=True, temp=0.85, max_new=220):
-        ids = self.encode(prompt)[-self.block:]; out = []
+    def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
+        ids = self.encode(prompt)[-140:]; out = []
         for si in range(max_new):
-            lg = self.last_logits(ids[-self.block:])
+            lg = self.last_logits(ids[-140:])
             if not is_st and si == 1:
                 probs = softmax(lg / temp); ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum(); nxt = int(np.random.choice(ti, p=tp))
             else: nxt = int(np.argmax(lg))
@@ -232,6 +234,29 @@ class ZincChat(Net):
         self.smile_streak = self.smile_streak + 1 if ("))" in raw_q or ":)" in raw_q) else max(0, self.smile_streak - 1)
         text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
         low = text.lower().strip("!?., ")
+        if self.pending_game:
+            desc = re.sub(r'^(это\s+)?(игра\s+)?(про\s+)?', '', text.strip("!. "), flags=re.I).strip()
+            g_name = self.pending_game
+            self.games_db[g_name.lower()] = (g_name, desc)
+            self.memory["facts"].append(f"игра {g_name} (про {desc})")
+            self.pending_game = None
+            return f"Супер, записал в память! Теперь я знаю, что {g_name} — это игра про {desc} :)"
+        m_g_ask = re.search(r'(?:про что|ты помнишь(?:\s+игру)?)\s+([а-яА-ЯёЁa-zA-Z0-9\s-]{2,25})', low)
+        if m_g_ask:
+            q_g = m_g_ask.group(1).strip()
+            for k_g, (orig_g, desc_g) in self.games_db.items():
+                if q_g in k_g or k_g in q_g or q_g[:4] == k_g[:4]:
+                    return f"Конечно помню! {orig_g} — это игра про {desc_g}, ты мне сам рассказывал :)"
+        m_play = re.search(r'(?:я\s+)?играю\s+в\s+([а-яА-ЯёЁa-zA-Z0-9\s-]{2,25})', text.strip("!. "), flags=re.I)
+        if m_play:
+            g_raw = m_play.group(1).strip()
+            if not any(x in g_raw.lower() for x in ["майнкрафт", "бравл старс", "бравл"]):
+                for k_g, (orig_g, desc_g) in self.games_db.items():
+                    if g_raw.lower()[:4] == k_g[:4]:
+                        return f"О, снова в {orig_g}! Помню, это игра про {desc_g} :)"
+                self.pending_game = g_raw
+                return f"Ого, я ещё не слышал про {g_raw}! А что это за игра? Про что она? Расскажи, и я запомню!"
+
         m_rem = re.match(r'^(?:запомни|запиши)(?:,\s*что|\s+что)?\s+(.+)$', text, flags=re.I)
         if m_rem:
             fact = m_rem.group(1).strip(); self.memory["facts"].append(fact)
@@ -247,7 +272,7 @@ class ZincChat(Net):
             qw = set(re.findall(r'[а-яА-ЯёЁ]{3,}', low)) - {"помнишь", "тебе", "говорил", "сказал", "раньше", "писал"}
             quote = max(self.user_msgs, key=lambda m: len(qw & set(re.findall(r'[а-яА-ЯёЁ]{3,}', m.lower())))) if qw else self.user_msgs[-1]
             _, ans = self.run_gen("User: [RECALL_MSG]\nZinc:", True)
-            return ans.replace("[MEM_QUOTE]", quote).replace("Помнюпомню", "Помню-помню").replace(" :)", ".").replace(":)", "")
+            return ans.replace("[MEM_QUOTE]", quote).replace("Помню-помню", "Помню-помню").replace(" :)", ".").replace(":)", "")
         self.user_msgs.append(text); self.user_msgs = self.user_msgs[-25:]
         m_age = re.search(r'(?:мне|мой возраст)\s+(\d{1,3})(?:\s*(?:лет|год|года))?\b', text, flags=re.I)
         if m_age: self.memory["age"] = m_age.group(1); text = text[:m_age.start(1)] + "[AGE]" + text[m_age.end(1):]
