@@ -205,6 +205,91 @@ class ZincChat(Net):
         try:
             term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про)?\s*', '', query.strip("?!. "), flags=re.I).strip()
             if not term: return None
+            headers = {"User-Agent": "EurixZincBot/1.0"}
+            search_url = f"https://wikipedia.org{urllib.parse.quote(term)}&format=json&utf8=1"
+            with urllib.request.urlopen(urllib.request.Request(search_url, headers=headers), timeout=4) as r:
+                hits = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
+            if not hits: return None
+            title = hits[0]["title"]
+            sum_url = f"https://wikipedia.org{urllib.parse.quote(title.replace(' ', '_'))}"
+            with urllib.request.urlopen(urllib.request.Request(sum_url, headers=headers), timeout=4) as r:
+                txt = json.loads(r.read().decode("utf-8")).get("extract", "")
+                return ". ".join(txt.split(". ")[:2]).strip()
+        except Exception: return None
+    def reply(self, question, temp=0.3, max_new=400):
+        ids = self.encode("Q: " + self.norm(question) + "\nA:")
+        out = ""
+        cache = self.new_cache()
+        for _ in range(max_new):
+            p = softmax(self.next_logits(ids, cache, self.block) / temp)
+            nxt = int(np.random.choice(len(p), p=p))
+            ids.append(nxt)
+            ch = self.chars[nxt]
+            if ch == "\n":
+                break
+            out += ch
+        return out.strip()
+
+
+class CobaltChat(Net):
+    """Cobalt: запрос как есть (регистр и знаки), жадная генерация, стоп на <END>."""
+    def reply(self, question, temp=0.3, max_new=300):
+        ids = self.encode("Q: " + question.strip() + "\nA:")
+        out = ""
+        cache = self.new_cache()
+        for _ in range(max_new):
+            nxt = int(np.argmax(self.next_logits(ids, cache, self.block)))
+            ids.append(nxt)
+            out += self.chars[nxt]
+            if out.endswith("<END>") or out.endswith("\n\n") or "\nQ:" in out:
+                break
+        return out.replace("<END>", "").split("\nQ:")[0].replace("\\n", "\n").strip()
+
+
+class ZincChat(Net):
+    RUDE_RE = re.compile(r'\b(фигн\w*|херн\w*|нафиг\w*|нахрен\w*|блин\w*|сук\w*|бля\w*|пизд\w*|хуй\w*|еба\w*|дурак\w*|идиот\w*|туп\w*|говно\w*)\b', flags=re.I)
+    DISPUTE_RE = re.compile(r'(не верю|неверно|неправильно|думаю будет|будет \d+|ошибаешься|ты не прав)', flags=re.I)
+    def __init__(self, allw, prefix, n_layer=6, n_head=4, act="relu"):
+        super().__init__(allw, prefix, n_layer=n_layer, n_head=n_head, act=act)
+        self.last_task_turn = self.last_raw_expr = self.last_reply = ""
+        self.saved_name = self.saved_age = None
+        self.smile_streak = self.heart_streak = 0
+        self.asked_mood = False
+    def last_logits(self, ids):
+        T = len(ids); x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]; C = x.shape[1]; hs = C // self.n_head
+        mask = np.triu(np.ones((T, T)), 1).astype(bool)
+        for i in range(self.n_layer):
+            p = f"blocks.{i}"; qkv = self.lin(x, p + ".attn.qkv")
+            q, k, v = [qkv[:, j*C:(j+1)*C].reshape(T, self.n_head, hs).transpose(1, 0, 2) for j in range(3)]
+            s = (q @ k.transpose(0, 2, 1)) / np.sqrt(hs); s[:, mask] = -1e9
+            o = (softmax(s) @ v).transpose(1, 0, 2).reshape(T, C)
+            x = self.ln(x + self.lin(o, p + ".attn.proj"), p + ".ln1")
+            x = self.ln(x + self.lin(self.act(self.lin(x, p + ".ff.0")), p + ".ff.2"), p + ".ln2")
+        return self.lin(self.ln(x[-1:], "ln"), "head")[0]
+    @staticmethod
+    def to_syllables(text):
+        vowels = "аеёиоуыэюяАЕЁИОУЫЭЮЯ"
+        def sw(w):
+            v = [i for i, c in enumerate(w) if c in vowels]
+            if len(v) <= 1: return w
+            parts, st = [], 0
+            for i in range(len(v) - 1):
+                cut = v[i] + 1 + (1 if v[i+1] - v[i] > 2 else 0); parts.append(w[st:cut]); st = cut
+            return "-".join(parts + [w[st:]])
+        return re.sub(r'[а-яА-ЯёЁ]+', lambda m: sw(m.group(0)), text)
+    def syll_safe(self, text): return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
+    def encode(self, s):
+        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[DISPUTE\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—: ]', s)
+        return [self.stoi[t] for t in toks if t in self.stoi]
+    @staticmethod
+    def is_gibberish(t):
+        return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
+    @staticmethod
+    def fetch_wiki(query):
+        import urllib.request, urllib.parse, json
+        try:
+            term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про)?\s*', '', query.strip("?!. "), flags=re.I).strip()
+            if not term: return None
             req = urllib.request.Request(f"https://wikipedia.org{urllib.parse.quote(term.capitalize())}", headers={"User-Agent": "EurixZincBot/1.0"})
             with urllib.request.urlopen(req, timeout=4) as r:
                 return ". ".join(json.loads(r.read().decode("utf-8")).get("extract", "").split(". ")[:2]).strip()
