@@ -164,187 +164,109 @@ class CobaltChat(Net):
 class ZincChat(Net):
     RUDE_RE = re.compile(r'\b(фигн\w*|херн\w*|нафиг\w*|нахрен\w*|блин\w*|сук\w*|бля\w*|пизд\w*|хуй\w*|еба\w*|дурак\w*|идиот\w*|туп\w*|говно\w*)\b', flags=re.I)
     DISPUTE_RE = re.compile(r'(не верю|неверно|неправильно|думаю будет|будет \d+|ошибаешься|ты не прав)', flags=re.I)
-
     def __init__(self, allw, prefix, n_layer=6, n_head=4, act="relu"):
         super().__init__(allw, prefix, n_layer=n_layer, n_head=n_head, act=act)
-        self.last_math_turn = ""
-        self.last_raw_expr = ""
-        self.saved_name = None
-        self.saved_age = None
-        self.smile_streak = 0
-        self.heart_streak = 0
+        self.last_task_turn = self.last_raw_expr = self.last_reply = ""
+        self.saved_name = self.saved_age = None
+        self.smile_streak = self.heart_streak = 0
         self.asked_mood = False
-        self.had_math_or_task = False
-        self.last_reply = ""
-
     def last_logits(self, ids):
-        T = len(ids)
-        x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]
-        C = x.shape[1]
-        hs = C // self.n_head
+        T = len(ids); x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]; C = x.shape[1]; hs = C // self.n_head
         mask = np.triu(np.ones((T, T)), 1).astype(bool)
         for i in range(self.n_layer):
-            p = "blocks." + str(i)
-            qkv = self.lin(x, p + ".attn.qkv")
-            q = qkv[:, :C].reshape(T, self.n_head, hs).transpose(1, 0, 2)
-            k = qkv[:, C:2 * C].reshape(T, self.n_head, hs).transpose(1, 0, 2)
-            v = qkv[:, 2 * C:].reshape(T, self.n_head, hs).transpose(1, 0, 2)
-            s = (q @ k.transpose(0, 2, 1)) / np.sqrt(hs)
-            s[:, mask] = -1e9
+            p = f"blocks.{i}"; qkv = self.lin(x, p + ".attn.qkv")
+            q, k, v = [qkv[:, j*C:(j+1)*C].reshape(T, self.n_head, hs).transpose(1, 0, 2) for j in range(3)]
+            s = (q @ k.transpose(0, 2, 1)) / np.sqrt(hs); s[:, mask] = -1e9
             o = (softmax(s) @ v).transpose(1, 0, 2).reshape(T, C)
             x = self.ln(x + self.lin(o, p + ".attn.proj"), p + ".ln1")
-            ff = self.lin(self.act(self.lin(x, p + ".ff.0")), p + ".ff.2")
-            x = self.ln(x + ff, p + ".ln2")
-        x = self.ln(x[-1:], "ln")
-        return self.lin(x, "head")[0]
-
+            x = self.ln(x + self.lin(self.act(self.lin(x, p + ".ff.0")), p + ".ff.2"), p + ".ln2")
+        return self.lin(self.ln(x[-1:], "ln"), "head")[0]
     @staticmethod
     def to_syllables(text):
         vowels = "аеёиоуыэюяАЕЁИОУЫЭЮЯ"
-        def split_word(word):
-            v_idx = [i for i, ch in enumerate(word) if ch in vowels]
-            if len(v_idx) <= 1:
-                return word
-            parts, start = [], 0
-            for i in range(len(v_idx) - 1):
-                cut = v_idx[i] + 1 + (1 if v_idx[i + 1] - v_idx[i] > 2 else 0)
-                parts.append(word[start:cut])
-                start = cut
-            parts.append(word[start:])
-            return "-".join(parts)
-        return re.sub(r'[а-яА-ЯёЁ]+', lambda m: split_word(m.group(0)), text)
-
-    def syll_safe(self, text):
-        return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
-
+        def sw(w):
+            v = [i for i, c in enumerate(w) if c in vowels]
+            if len(v) <= 1: return w
+            parts, st = [], 0
+            for i in range(len(v) - 1):
+                cut = v[i] + 1 + (1 if v[i+1] - v[i] > 2 else 0); parts.append(w[st:cut]); st = cut
+            return "-".join(parts + [w[st:]])
+        return re.sub(r'[а-яА-ЯёЁ]+', lambda m: sw(m.group(0)), text)
+    def syll_safe(self, text): return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
     def encode(self, s):
-        toks = re.findall(
-            r'<EOS>|<PAD>|User:|Zinc:|\[DISPUTE\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—: ]',
-            s
-        )
+        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[DISPUTE\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—: ]', s)
         return [self.stoi[t] for t in toks if t in self.stoi]
-
-    def reply(self, question, temp=0.95, max_new=240):
+    @staticmethod
+    def is_gibberish(t):
+        return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
+    @staticmethod
+    def fetch_wiki(query):
+        import urllib.request, urllib.parse, json
+        try:
+            term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про)?\s*', '', query.strip("?!. "), flags=re.I).strip()
+            if not term: return None
+            req = urllib.request.Request(f"https://wikipedia.org{urllib.parse.quote(term.capitalize())}", headers={"User-Agent": "EurixZincBot/1.0"})
+            with urllib.request.urlopen(req, timeout=4) as r:
+                return ". ".join(json.loads(r.read().decode("utf-8")).get("extract", "").split(". ")[:2]).strip()
+        except Exception: return None
+    def reply(self, question, temp=0.85, max_new=240):
         raw_q = question.strip()
-        if "<3" in raw_q:
-            self.heart_streak += 1
-        else:
-            self.heart_streak = max(0, self.heart_streak - 1)
-        if "))" in raw_q or ":)" in raw_q:
-            self.smile_streak += 1
-        else:
-            self.smile_streak = max(0, self.smile_streak - 1)
-
+        self.heart_streak = self.heart_streak + 1 if "<3" in raw_q else max(0, self.heart_streak - 1)
+        self.smile_streak = self.smile_streak + 1 if ("))" in raw_q or ":)" in raw_q) else max(0, self.smile_streak - 1)
         text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
-        if len(text) > 2 and text.isupper():
-            text = text.lower()
-
+        if len(text) > 2 and text.isupper() and not self.is_gibberish(text): text = text.lower()
         m_age = re.search(r'(?:мне|мой возраст)\s+(\d{1,3})(?:\s*(?:лет|год|года))?\b', text, flags=re.I)
-        if m_age:
-            self.saved_age = m_age.group(1)
-            text = text[:m_age.start(1)] + "[AGE]" + text[m_age.end(1):]
-
+        if m_age: self.saved_age = m_age.group(1); text = text[:m_age.start(1)] + "[AGE]" + text[m_age.end(1):]
         task_name = None
         m_task = re.search(r'(?:^|\s)[уУ]\s+([а-яА-ЯёЁa-zA-Z]+)\s+(?:было|\d+)', text)
         if m_task and m_task.group(1).lower() not in ["меня", "него", "неё", "нас", "них"]:
-            task_name = m_task.group(1)[0].upper() + m_task.group(1)[1:]
-            text = text[:m_task.start(1)] + "ххххх" + text[m_task.end(1):]
+            task_name = m_task.group(1)[0].upper() + m_task.group(1)[1:]; text = text[:m_task.start(1)] + "ххххх" + text[m_task.end(1):]
         else:
             for pat in [r'(?:меня зовут|мо[её] имя|зови меня)\s+([а-яА-ЯёЁa-zA-Z0-9_-]+)', r'(?:^|[!.,?\s])я\s+([а-яА-ЯёЁa-zA-Z0-9_-]+)(?=$|[!.,?\s)])']:
                 m = re.search(pat, text, flags=re.I)
                 if m and m.group(1).lower() not in ["тут", "здесь", "хорошо", "отлично", "супер", "нормально", "норм", "готов", "дома", "всё"]:
-                    self.saved_name = m.group(1)[0].upper() + m.group(1)[1:]
-                    text = text[:m.start(1)] + "ххххх" + text[m.end(1):]
-                    break
+                    self.saved_name = m.group(1)[0].upper() + m.group(1)[1:]; text = text[:m.start(1)] + "ххххх" + text[m.end(1):]; break
             else:
-                if self.saved_name:
-                    text = re.sub(rf'\b{re.escape(self.saved_name)}\b', "ххххх", text, flags=re.I)
-
-        for w1, w2 in [("eurix", "Eurix"), ("эурикс", "Эурикс"), ("zinc", "Zinc"), ("cobalt", "Cobalt"), ("ferrumein", "Ferrumein")]:
-            text = re.sub(rf'\b{w1}\b', w2, text, flags=re.I)
-
-        low = text.lower().strip("!?., ")
-        mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
-        if mm:
-            self.last_raw_expr = f"{mm.group(1)}{mm.group(2)}{mm.group(3)}"
-
-        is_logic_or_task = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "таблиц", "что больше"]) or bool(mm)
-        if is_logic_or_task:
-            self.had_math_or_task = True
-
-        if self.RUDE_RE.search(low):
-            q_syll = "[RUDE]"
-            is_strict = False
-        elif self.had_math_or_task and self.DISPUTE_RE.search(low) and not is_logic_or_task:
-            q_syll = "[DISPUTE]"
-            is_strict = False
-        elif low in ["хорошо", "отлично", "нормально", "норм", "супер", "плохо", "грустно", "устал"]:
-            q_syll = f"{self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}"
-            is_strict = False
-        else:
-            q_syll = self.syll_safe(text)
-            is_strict = is_logic_or_task
-
-        age_id = self.stoi.get("[AGE]")
-        allow_age = ("[AGE]" in text) or ("лет" in low) or ("возраст" in low)
-
-        pretty = ""
+                if self.saved_name: text = re.sub(rf'\b{re.escape(self.saved_name)}\b', "ххххх", text, flags=re.I)
+        for w1, w2 in [("eurix", "Eurix"), ("эурикс", "Эурикс"), ("zinc", "Zinc"), ("cobalt", "Cobalt"), ("ferrumein", "Ferrumein")]: text = re.sub(rf'\b{w1}\b', w2, text, flags=re.I)
+        low = text.lower().strip("!?., "); mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
+        if mm: self.last_raw_expr = f"{mm.group(1)}{mm.group(2)}{mm.group(3)}"
+        is_logic = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "таблиц", "что больше"]) or bool(mm)
+        wiki_fact = self.fetch_wiki(text) if (bool(re.match(r'^(загугли|найди|поищи|что такое|кто такой|кто такая|объясни)', low)) and "ты" not in low) else None
+        if self.is_gibberish(text): prompt, is_st = "User: [GIBBERISH]\nZinc:", False
+        elif self.RUDE_RE.search(low): prompt, is_st = "User: [RUDE]\nZinc:", False
+        elif self.last_task_turn and self.DISPUTE_RE.search(low) and not is_logic: prompt, is_st = f"{self.last_task_turn}\nUser: [RECHECK]\nZinc:", True
+        elif wiki_fact: prompt, is_st = "User: [WIKI]\nZinc:", False
+        elif low in ["хорошо", "отлично", "нормально", "норм", "супер", "плохо", "грустно", "устал"]: prompt, is_st = f"User: {self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}\nZinc:", False
+        else: prompt, is_st = f"User: {self.syll_safe(text)}\nZinc:", is_logic
+        age_id = self.stoi.get("[AGE]"); allow_age = ("[AGE]" in text) or ("лет" in low) or ("возраст" in low); pretty = ""
         for attempt in range(3):
-            ids = self.encode(f"User: {q_syll}\nZinc:")[-self.block:]
-            out_tokens = []
-            for step_i in range(max_new):
-                logits = self.last_logits(ids[-self.block:])
-                if age_id is not None and not allow_age:
-                    logits[age_id] = -1e9
-
-                if not is_strict and step_i == 1:
-                    probs = softmax(logits / (temp + attempt * 0.25))
-                    top_idx = np.argsort(probs)[-4:]
-                    top_p = probs[top_idx] / probs[top_idx].sum()
-                    nxt = int(np.random.choice(top_idx, p=top_p))
-                else:
-                    nxt = int(np.argmax(logits))
-
-                tok_str = self.chars[nxt]
-                if tok_str in ["<EOS>", "User:"]:
-                    break
-                ids.append(nxt)
-                out_tokens.append(tok_str)
-
-            raw = "".join(out_tokens).strip().rstrip("-")
-            lines = [
-                l if l.strip().startswith("| ---") else re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', l).replace("сайтчат", "сайт-чат")
-                for l in raw.split("\n")
-            ]
-            pretty = "\n".join(lines).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
-            pretty = re.sub(r'(^|\s)-([а-яА-ЯёЁ])', r'\1\2', pretty)
-            pretty = re.sub(r'([а-яА-ЯёЁ])-(?=\s|$)', r'\1', pretty)
-            if is_strict or pretty != self.last_reply:
-                break
-
-        self.last_reply = pretty
-        self.asked_mood = pretty.strip().endswith("?")
+            ids = self.encode(prompt)[-self.block:]; out = []
+            for si in range(max_new):
+                lg = self.last_logits(ids[-self.block:])
+                if age_id is not None and not allow_age: lg[age_id] = -1e9
+                if not is_st and si == 1:
+                    probs = softmax(lg / (temp + attempt * 0.2)); ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum(); nxt = int(np.random.choice(ti, p=tp))
+                else: nxt = int(np.argmax(lg))
+                if self.chars[nxt] in ["<EOS>", "User:"]: break
+                ids.append(nxt); out.append(self.chars[nxt])
+            raw = "".join(out).strip().rstrip("-")
+            if is_logic: self.last_task_turn = f"User: {self.syll_safe(text)}\nZinc: {raw} <EOS>"
+            pretty = "\n".join([l if l.strip().startswith("| ---") else re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', l).replace("сайтчат", "сайт-чат") for l in raw.split("\n")]).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
+            pretty = re.sub(r'([а-яА-ЯёЁ])-(?=\s|$)', r'\1', re.sub(r'(^|\s)-([а-яА-ЯёЁ])', r'\1\2', pretty))
+            if is_st or pretty != self.last_reply: break
+        self.last_reply = pretty; self.asked_mood = pretty.strip().endswith("?")
         pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty)
-
         if "[CALC_LAST]" in pretty and self.last_raw_expr:
             a, b = map(int, re.split(r'[+-]', self.last_raw_expr))
             pretty = pretty.replace("[CALC_LAST]", f"\n[Калькулятор]: {a} {'+' if '+' in self.last_raw_expr else '-'} {b} = {a + b if '+' in self.last_raw_expr else a - b}")
-
-        active_name = task_name or self.saved_name
-        pretty = pretty.replace("ххххх", active_name) if active_name else pretty.replace(", ххххх", "").replace("ххххх", "друг")
-        pretty = pretty.replace("[AGE]", self.saved_age or "")
-
+        active = task_name or self.saved_name
+        pretty = (pretty.replace("ххххх", active) if active else pretty.replace(", ххххх", "").replace("ххххх", "друг")).replace("[AGE]", self.saved_age or "")
+        if wiki_fact: return f"{pretty} {wiki_fact}".strip()
         if "| Числа |" not in pretty and "[Калькулятор]" not in pretty:
-            if self.smile_streak == 0 and self.heart_streak == 0:
-                pretty = pretty.replace(" :)", ".").replace(":)", "")
-            elif self.heart_streak >= 1:
-                if "<3" not in pretty:
-                    pretty = pretty.rstrip(".!") + " <3"
-                pretty += " ❤️"
-            elif self.smile_streak >= 2:
-                if not pretty.endswith("))"):
-                    pretty = pretty.rstrip(".!") + " ))"
-                pretty += " 😊"
+            if self.smile_streak == 0 and self.heart_streak == 0: pretty = pretty.replace(" :)", ".").replace(":)", "")
+            elif self.heart_streak >= 1: pretty = (pretty.rstrip(".!") + " <3" if "<3" not in pretty else pretty) + " ❤️"
+            elif self.smile_streak >= 2: pretty = (pretty.rstrip(".!") + " ))" if not pretty.endswith("))") else pretty) + " 😊"
         return pretty
 
 
