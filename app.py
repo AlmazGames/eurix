@@ -743,3 +743,18 @@ def ask():
     hist = [str(x)[:200] for x in hist[-30:]]
     return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist, data.get("mode"),
                             str(data.get("name", ""))[:40]))
+
+
+@app.post("/api/chat_stream")
+async def chat_stream(req: Request):
+    data = await req.json()
+    q = data.get("message", "")
+    m_id = data.get("model", "zinc")
+    def gen():
+        import json, time
+        ans = models[m_id].reply(q) if m_id in models else "Модель не найдена"
+        for ch in ans:
+            yield f"data: {json.dumps({'chunk': ch}, ensure_ascii=False)}\n\n"
+            time.sleep(0.012)
+        yield "data: [DONE]\n\n"
+    return StreamingResponse(gen(), media_type="text/event-stream")
