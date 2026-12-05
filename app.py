@@ -236,7 +236,7 @@ class ZincChat(Net):
         if m_rem:
             fact = m_rem.group(1).strip(); self.memory["facts"].append(fact)
             _, ans = self.run_gen("User: [MEM_SAVE]\nZinc:", True)
-            return ans.replace("[MEM_QUOTE]", fact).replace(" :)", ".").replace(":)", "")
+            return f"Записал в глобальную память! Теперь я буду помнить: «{fact}» :)"
         if re.search(r'(что ты (обо мне )?(знаешь|помнишь)|моя память)', low):
             items = ([f"тебя зовут {self.memory['name']}"] if self.memory["name"] else []) + ([f"тебе {self.memory['age']} лет"] if self.memory["age"] else []) + self.memory["facts"]
             summary = ", ".join(items) if items else "пока ничего, но ты можешь сказать «запомни ...»!"
@@ -286,7 +286,8 @@ class ZincChat(Net):
         if is_logic: self.last_task_turn = f"User: {self.syll_safe(text)}\nZinc: {raw} <EOS>"
         self.last_dialog_turn = f"User: {self.syll_safe(text)}\nZinc: {raw} <EOS>"
         self.asked_mood = any(q in pretty.lower() for q in ["как у тебя дела", "как проходит твой день", "как твоё настроение", "как твои дела", "а у тебя как"])
-        pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty).replace("[MOOD_W]", self.custom_word).replace("я тепомнил отванил", "Отлично, запомнил")
+        pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty).replace("[MOOD_W]", self.custom_word)
+        if "[AGE]" in text and ("[MEM_QUOTE]" in pretty or "нанил" in pretty or "тепомнил" in pretty): pretty = f"Отлично, запомнил, что тебе {self.memory['age']}! Буду иметь в виду в нашей беседе."
         if "[CALC_LAST]" in pretty and self.last_raw_expr:
             a, b = map(int, re.split(r'[+-]', self.last_raw_expr))
             pretty = pretty.replace("[CALC_LAST]", f"\n[Калькулятор]: {a} {'+' if '+' in self.last_raw_expr else '-'} {b} = {a + b if '+' in self.last_raw_expr else a - b}")
