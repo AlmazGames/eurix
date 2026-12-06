@@ -207,34 +207,31 @@ class ZincChat(Net):
         import urllib.request, urllib.parse, json, ssl
         ctx = ssl._create_unverified_context()
         q = re.sub(r'[?!.,«»"()]', ' ', query.lower()).strip()
-        stop = {"загугли","найди","поищи","объясни","расскажи","поведай","про","о","об","что","такое","кто","такой","такая","такие","почему","зачем","отчего","как","работает","устроен","устроена","когда","появился","появилась","бывает","зелёная","зеленая","красный","синее","это"}
+        stop = {"загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","почему","зачем","как","работает","когда","появился","это"}
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
-        # Убираем падежные окончания у длинных русских слов для точного попадания в заголовки Wikidata
-        clean_words = [re.sub(r'(ов|ев|ами|ями|ах|ях|ому|ему|ым|им|ой|ей|ую|юю|ые|ие|ого|его)$', '', w) if len(w) > 5 else w for w in words]
-        term = " ".join(clean_words)
-        headers = {"User-Agent": "EurixEducationalAI/1.0 (https://onrender.com; contact@eurix.org)"}
+        term = " ".join(words)
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; EurixBot/1.0)"}
         parts = []
-        # 1. Wikidata API (CC0 Public Domain)
         try:
-            wd_url = f"https://wikidata.org{urllib.parse.quote(term)}&language=ru&uselang=ru&limit=1&format=json"
-            with urllib.request.urlopen(urllib.request.Request(wd_url, headers=headers), context=ctx, timeout=5) as r:
+            wd_url = "https://wikidata.org" + urllib.parse.quote(term) + "&language=ru&uselang=ru&limit=1&format=json"
+            req = urllib.request.Request(wd_url, headers=headers)
+            with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
                 hits = json.loads(r.read().decode("utf-8")).get("search", [])
-                if hits:
-                    lbl = hits[0].get("label", "")
-                    desc = hits[0].get("description", "")
-                    if lbl and desc: parts.append(f"1. Wikidata: {lbl} — {desc}.")
-        except Exception: pass
-        # 2. Русская Википедия API (CC BY-SA 4.0)
+                if hits and hits[0].get("description"):
+                    parts.append(f"1. Wikidata: {hits[0].get('label', term)} — {hits[0]['description']}.")
+        except Exception as e:
+            print("WD_ERR:", e)
         try:
-            w_url = f"https://wikipedia.org{urllib.parse.quote(term)}&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&format=json&utf8=1"
-            with urllib.request.urlopen(urllib.request.Request(w_url, headers=headers), context=ctx, timeout=6) as r:
-                pages = json.loads(r.read().decode("utf-8")).get("query", {}).get("pages", {})
-                for p in pages.values():
-                    ext = p.get("extract", "").strip()
-                    if ext:
-                        parts.append(f"{len(parts)+1}. Википедия: {'. '.join(ext.split('. ')[:2]).strip()}")
-        except Exception: pass
+            w_url = "https://wikipedia.org" + urllib.parse.quote(term) + "&srlimit=1&format=json&utf8=1"
+            req = urllib.request.Request(w_url, headers=headers)
+            with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
+                sh = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
+                if sh:
+                    snip = re.sub(r'<[^>]+>', '', sh[0].get("snippet", "")).strip()
+                    if snip: parts.append(f"{len(parts)+1}. Википедия ({sh[0]['title']}): {snip}...")
+        except Exception as e:
+            print("WIKI_ERR:", e)
         return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
