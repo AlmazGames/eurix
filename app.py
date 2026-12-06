@@ -211,27 +211,25 @@ class ZincChat(Net):
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
         term = " ".join(words)
-        headers = {"User-Agent": "Mozilla/5.0 (compatible; EurixBot/1.0)"}
+        hdr = {"User-Agent": "Mozilla/5.0 (compatible; EurixBot/1.0)"}
         parts = []
         try:
-            wd_url = "https://wikidata.org" + urllib.parse.quote(term.encode("utf-8")) + "&language=ru&uselang=ru&limit=1&format=json"
-            req = urllib.request.Request(wd_url, headers=headers)
-            with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
+            qs = urllib.parse.urlencode({"action":"wbsearchentities","search":term,"language":"ru","uselang":"ru","limit":"1","format":"json"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://wikidata.org?" + qs, headers=hdr), context=ctx, timeout=6) as r:
                 hits = json.loads(r.read().decode("utf-8")).get("search", [])
                 if hits and hits[0].get("description"):
-                    parts.append(f"1. Wikidata: {hits[0].get('label', term)} — {hits[0]['description']}.")
+                    parts.append("1. Wikidata: " + hits[0].get("label", term) + " — " + hits[0]["description"] + ".")
         except Exception as e:
-            print("WD_ERR:", e)
+            print("WD_ERR:", repr(e))
         try:
-            w_url = "https://wikipedia.org" + urllib.parse.quote(term.encode("utf-8")) + "&srlimit=1&format=json&utf8=1"
-            req = urllib.request.Request(w_url, headers=headers)
-            with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
+            qs2 = urllib.parse.urlencode({"action":"query","list":"search","srsearch":term,"srlimit":"1","format":"json","utf8":"1"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://wikipedia.org?" + qs2, headers=hdr), context=ctx, timeout=6) as r:
                 sh = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
                 if sh:
                     snip = re.sub(r'<[^>]+>', '', sh[0].get("snippet", "")).strip()
-                    if snip: parts.append(f"{len(parts)+1}. Википедия ({sh[0]['title']}): {snip}...")
+                    if snip: parts.append(str(len(parts)+1) + ". Википедия (" + sh[0]["title"] + "): " + snip + "...")
         except Exception as e:
-            print("WIKI_ERR:", e)
+            print("WIKI_ERR:", repr(e))
         return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
