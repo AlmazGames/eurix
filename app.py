@@ -235,7 +235,7 @@ class ZincChat(Net):
             else: nxt = int(np.argmax(lg))
             if self.chars[nxt] in ["<EOS>", "User:"]: break
             ids.append(nxt); out.append(self.chars[nxt])
-        raw = "".join(out).strip().rstrip("-")
+        raw = "".join(out).split("Zinc:")[0].strip().rstrip("-")
         pretty = "\n".join([l if l.strip().startswith("| ---") else re.sub(r'(?<=[а-яА-ЯёЁa-zA-Z])-(?=[а-яА-ЯёЁa-zA-Z])', '', l).replace("сайтчат", "сайт-чат") for l in raw.split("\n")]).replace("[ПОСЛЕ_ВОПРОСА]", "спо").replace("[БЕЗ_ВОПРОСА]", "")
         return raw, re.sub(r'([а-яА-ЯёЁ])-(?=\s|$)', r'\1', re.sub(r'(^|\s)-([а-яА-ЯёЁ])', r'\1\2', pretty))
     def reply(self, question, temp=0.85, max_new=220):
@@ -243,6 +243,9 @@ class ZincChat(Net):
         self.heart_streak = self.heart_streak + 1 if "<3" in raw_q else max(0, self.heart_streak - 1)
         self.smile_streak = self.smile_streak + 1 if ("))" in raw_q or ":)" in raw_q) else max(0, self.smile_streak - 1)
         text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
+        if low == "заболел": text = "я заболел"
+        elif low == "поссорился": text = "поссорился с другом"
+        elif low == "проиграл": text = "проиграл в игре"
         low = text.lower().strip("!?., ")
         m_dt = re.search(r'(?:когда\s+(?:было|будет)|сколько\s+дней\s+(?:назад|до))\s+(\d{1,2})\s+(январ[яь]|феврал[яь]|март[а]?|апрел[яь]|ма[яй]|июн[яь]|июл[яь]|август[а]?|сентябр[яь]|октябр[яь]|ноябр[яь]|декабр[яь])(?:\s+(\d{4}))?', low)
         if m_dt:
@@ -340,7 +343,7 @@ class ZincChat(Net):
             self.custom_word, self.awaiting_clarify = low, True
             prompt, is_st = f"User: {self.to_syllables('веткауточни')}\nZinc:", True
         elif low in (good_w + bad_w):
-            self.awaiting_clarify = False; prompt, is_st = f"User: {self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}\nZinc:", False
+            self.awaiting_clarify = False; prompt, is_st = f"User: {self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}\nZinc:", True
         else:
             q_s, self.awaiting_clarify = self.syll_safe(text), False
             words_det = [w for w in re.findall(r'[а-яА-ЯёЁ]{4,}', text) if w.lower() not in ["сегодня","вчера","очень","просто","потому","когда","потом","меня","тебя","один","было","были"]]
