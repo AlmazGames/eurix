@@ -282,6 +282,36 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
 </div>
 
 <script>
+
+async function tryClientWiki(q) {
+    const low = q.toLowerCase().trim();
+    const known = ["привет","здравствуй","как дела","кто тебя","кто ты","сломаешься","смысл жизни","столица","где находится","марс","планета","сатурн","черная дыра","чёрная дыра","луны","факт","python","питон","переменная","нейросеть","загадк","города","переведи","по английски","по-английски","помнишь","обо мне","плохо","устал","оценку","поссорился","заболел","проиграл","легче","лампочка","время","книга","яма","рим","дублин","краков","варшава","сколько","сравни","было"];
+    if (known.some(k => low.includes(k)) || low.includes("ты")) return null;
+    if (!/^(загугли|найди|поищи|объясни|расскажи про|что такое|кто такой|кто такая|почему|зачем|как работает|когда появился)/i.test(low)) return null;
+    const stop = new Set(["загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","почему","зачем","как","работает","когда","появился","это"]);
+    const words = low.replace(/[?!.,«»"()]/g, " ").split(/\s+/).filter(w => w.length > 1 && !stop.has(w));
+    if (!words.length) return null;
+    const term = encodeURIComponent(words.join(" "));
+    const parts = [];
+    try {
+        const r1 = await fetch(`https://wikidata.org{term}&language=ru&uselang=ru&limit=1&format=json&origin=*`);
+        const d1 = await r1.json();
+        if (d1.search && d1.search[0] && d1.search[0].description) {
+            parts.push(`1. Wikidata: ${d1.search[0].label || words.join(" ")} — ${d1.search[0].description}.`);
+        }
+    } catch (e) {}
+    try {
+        const r2 = await fetch(`https://wikipedia.org{term}&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&format=json&origin=*`);
+        const d2 = await r2.json();
+        const pages = d2.query && d2.query.pages ? Object.values(d2.query.pages) : [];
+        if (pages.length && pages[0].extract) {
+            const ext = pages[0].extract.split(". ").slice(0, 2).join(". ").trim();
+            parts.push(`${parts.length + 1}. Википедия (${pages[0].title}): ${ext}`);
+        }
+    } catch (e) {}
+    return parts.length ? "По данным:\n" + parts.join("\n") : null;
+}
+
 var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1";
 var $ = function (id) { return document.getElementById(id); };
 var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
