@@ -211,9 +211,14 @@ class ZincChat(Net):
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
         term_ru = " ".join(words)
-        hdr = {"User-Agent": "EurixServer/1.0", "Accept": "application/json"}
+        hdr = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+        def tr(txt, sl, tl):
+            u = "https://googleapis.com" + sl + "&tl=" + tl + "&dt=t&q=" + urllib.parse.quote(txt.encode("utf-8"))
+            with urllib.request.urlopen(urllib.request.Request(u, headers=hdr), context=ctx, timeout=4) as r:
+                d = json.loads(r.read().decode("utf-8", errors="ignore"))
+                return "".join(x[0] for x in d[0] if x[0]).strip()
         parts = []
-        # 1. Open-Meteo Geo Knowledge API (если спрашивают про город, реку, страну или гору)
+        # 1. Open-Meteo Geo (города, страны, реки, горы)
         try:
             qs1 = urllib.parse.urlencode({"name": term_ru, "count": "1", "language": "ru", "format": "json"}, encoding="utf-8")
             with urllib.request.urlopen(urllib.request.Request("https://open-meteo.com?" + qs1, headers=hdr), context=ctx, timeout=4) as r:
@@ -221,38 +226,18 @@ class ZincChat(Net):
                 if res:
                     g = res[0]
                     pop = f", население ~{g['population']:,} чел.".replace(",", " ") if g.get("population") else ""
-                    parts.append(f"1. Open-Meteo Geo: {g.get('name')} ({g.get('country', '')}{pop}, координаты: {g.get('latitude')}°, {g.get('longitude')}°).")
+                    parts.append(f"1. Open-Meteo Geo: {g.get('name')} ({g.get('country', '')}{pop}).")
         except Exception: pass
-        # 2. Переводим ключевое слово RU->EN через MyMemory и берём определение из OpenAlex CC0 + Datamuse
+        # 2. Free Dictionary API (знает любое слово: вода, трава, динозавр, солнце и др.)
         try:
-            q_tr = urllib.parse.urlencode({"q": term_ru, "langpair": "ru|en"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_tr, headers=hdr), context=ctx, timeout=4) as r:
-                term_en = json.loads(r.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", term_ru).strip(" .!?")
-            qs2 = urllib.parse.urlencode({"search": term_en, "per-page": "1"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://openalex.org?" + qs2, headers=hdr), context=ctx, timeout=5) as r:
-                res2 = json.loads(r.read().decode("utf-8", errors="ignore")).get("results", [])
-                if res2 and res2[0].get("description"):
-                    desc_en = res2[0]["description"]
-                    q_back = urllib.parse.urlencode({"q": desc_en, "langpair": "en|ru"}, encoding="utf-8")
-                    with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_back, headers=hdr), context=ctx, timeout=4) as r3:
-                        desc_ru = json.loads(r3.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", desc_en)
-                    parts.append(f"{len(parts)+1}. OpenAlex ({term_ru}): {desc_ru}.")
+            t_en = re.sub(r'^(a|an|the)\s+', '', tr(term_ru, "ru", "en").lower()).strip(" .!?")
+            u2 = "https://dictionaryapi.dev" + urllib.parse.quote(t_en)
+            with urllib.request.urlopen(urllib.request.Request(u2, headers=hdr), context=ctx, timeout=4) as r2:
+                arr = json.loads(r2.read().decode("utf-8", errors="ignore"))
+                defn = arr[0]["meanings"][0]["definitions"][0]["definition"]
+                defn_ru = tr(defn, "en", "ru")
+                parts.append(f"{len(parts)+1}. Словарь ({term_ru}): {defn_ru}")
         except Exception: pass
-        if not parts:
-            try:
-                q_tr = urllib.parse.urlencode({"q": term_ru, "langpair": "ru|en"}, encoding="utf-8")
-                with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_tr, headers=hdr), context=ctx, timeout=4) as r:
-                    t_en = json.loads(r.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", term_ru).strip(" .!?").lower()
-                dm_url = "https://datamuse.com?" + urllib.parse.urlencode({"sp": t_en, "md": "d", "max": "1"}, encoding="utf-8")
-                with urllib.request.urlopen(urllib.request.Request(dm_url, headers=hdr), context=ctx, timeout=4) as r2:
-                    dm = json.loads(r2.read().decode("utf-8", errors="ignore"))
-                    if dm and dm[0].get("defs"):
-                        d_en = re.sub(r'^[a-z]+\t', '', dm[0]["defs"][0])
-                        q_b = urllib.parse.urlencode({"q": d_en, "langpair": "en|ru"}, encoding="utf-8")
-                        with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_b, headers=hdr), context=ctx, timeout=4) as r3:
-                            d_ru = json.loads(r3.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", d_en)
-                        parts.append(f"1. Словарь ({term_ru}): {d_ru}.")
-            except Exception: pass
         return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
