@@ -210,26 +210,33 @@ class ZincChat(Net):
         stop = {"загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","почему","зачем","как","работает","когда","появился","это"}
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
-        term = " ".join(words)
+        term_ru = " ".join(words)
         hdr = {"User-Agent": "EurixServer/1.0", "Accept": "application/json"}
         parts = []
-        # 1. Open-Meteo Geo Knowledge API (города, страны, географические объекты)
+        # 1. Open-Meteo Geo Knowledge API (если спрашивают про город, реку, страну или гору)
         try:
-            qs1 = urllib.parse.urlencode({"name": term, "count": "1", "language": "ru", "format": "json"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://open-meteo.com?" + qs1, headers=hdr), context=ctx, timeout=5) as r:
+            qs1 = urllib.parse.urlencode({"name": term_ru, "count": "1", "language": "ru", "format": "json"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://open-meteo.com?" + qs1, headers=hdr), context=ctx, timeout=4) as r:
                 res = json.loads(r.read().decode("utf-8", errors="ignore")).get("results", [])
                 if res:
                     g = res[0]
                     pop = f", население ~{g['population']:,} чел.".replace(",", " ") if g.get("population") else ""
                     parts.append(f"1. Open-Meteo Geo: {g.get('name')} ({g.get('country', '')}{pop}, координаты: {g.get('latitude')}°, {g.get('longitude')}°).")
         except Exception: pass
-        # 2. OpenAlex Open Knowledge API (лицензия CC0, работает с IP Render без блокировок)
+        # 2. Переводим ключевое слово RU->EN через MyMemory и берём определение из OpenAlex CC0 + Datamuse
         try:
-            qs2 = urllib.parse.urlencode({"search": term, "per-page": "1"}, encoding="utf-8")
+            q_tr = urllib.parse.urlencode({"q": term_ru, "langpair": "ru|en"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_tr, headers=hdr), context=ctx, timeout=4) as r:
+                term_en = json.loads(r.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", term_ru).strip(" .!?")
+            qs2 = urllib.parse.urlencode({"search": term_en, "per-page": "1"}, encoding="utf-8")
             with urllib.request.urlopen(urllib.request.Request("https://openalex.org?" + qs2, headers=hdr), context=ctx, timeout=5) as r:
                 res2 = json.loads(r.read().decode("utf-8", errors="ignore")).get("results", [])
                 if res2 and res2[0].get("description"):
-                    parts.append(f"{len(parts)+1}. OpenAlex: {res2[0].get('display_name', term)} — {res2[0]['description']}.")
+                    desc_en = res2[0]["description"]
+                    q_back = urllib.parse.urlencode({"q": desc_en, "langpair": "en|ru"}, encoding="utf-8")
+                    with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_back, headers=hdr), context=ctx, timeout=4) as r3:
+                        desc_ru = json.loads(r3.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", desc_en)
+                    parts.append(f"{len(parts)+1}. OpenAlex ({term_ru}): {desc_ru}.")
         except Exception: pass
         return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
