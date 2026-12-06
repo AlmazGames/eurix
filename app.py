@@ -204,30 +204,34 @@ class ZincChat(Net):
         return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
     @staticmethod
     def fetch_wiki(query):
-        import urllib.request, urllib.parse, json, ssl
+        import urllib.request, urllib.parse, json, ssl, gzip
         ctx = ssl._create_unverified_context()
         q = re.sub(r'[?!.,«»"()]', ' ', query.lower()).strip()
         stop = {"загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","почему","зачем","как","работает","когда","появился","это"}
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
         term = " ".join(words)
-        hdr = {"User-Agent": "EurixAI/1.0 (https://eurix-60mz.onrender.com; admin@eurix.app)", "Accept": "application/json"}
+        hdr = {"User-Agent": "EurixBot/1.0 (https://eurix-60mz.onrender.com; contact@eurix.org)", "Accept": "application/json", "Accept-Encoding": "identity"}
+        def get_json(url):
+            req = urllib.request.Request(url, headers=hdr)
+            with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
+                raw = r.read()
+                if raw[:2] == b"\x1f\x8b": raw = gzip.decompress(raw)
+                return json.loads(raw.decode("utf-8", errors="ignore"))
         parts = []
         try:
             qs = urllib.parse.urlencode({"action":"wbsearchentities","search":term,"language":"ru","uselang":"ru","limit":"1","format":"json"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://wikidata.org?" + qs, headers=hdr), context=ctx, timeout=6) as r:
-                hits = json.loads(r.read().decode("utf-8")).get("search", [])
-                if hits and hits[0].get("description"):
-                    parts.append("1. Wikidata: " + hits[0].get("label", term) + " — " + hits[0]["description"] + ".")
+            hits = get_json("https://wikidata.org?" + qs).get("search", [])
+            if hits and hits[0].get("description"):
+                parts.append("1. Wikidata: " + hits[0].get("label", term) + " — " + hits[0]["description"] + ".")
         except Exception as e:
             print("WD_ERR:", repr(e))
         try:
             qs2 = urllib.parse.urlencode({"action":"query","list":"search","srsearch":term,"srlimit":"1","format":"json","utf8":"1"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://wikipedia.org?" + qs2, headers=hdr), context=ctx, timeout=6) as r:
-                sh = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
-                if sh:
-                    snip = re.sub(r'<[^>]+>', '', sh[0].get("snippet", "")).strip()
-                    if snip: parts.append(str(len(parts)+1) + ". Википедия (" + sh[0]["title"] + "): " + snip + "...")
+            sh = get_json("https://wikipedia.org?" + qs2).get("query", {}).get("search", [])
+            if sh:
+                snip = re.sub(r'<[^>]+>', '', sh[0].get("snippet", "")).strip()
+                if snip: parts.append(str(len(parts)+1) + ". Википедия (" + sh[0]["title"] + "): " + snip + "...")
         except Exception as e:
             print("WIKI_ERR:", repr(e))
         return ("По данным:\n" + "\n".join(parts)) if parts else None
