@@ -204,34 +204,33 @@ class ZincChat(Net):
         return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
     @staticmethod
     def fetch_wiki(query):
-        import urllib.request, urllib.parse, json
+        import urllib.request, urllib.parse, json, ssl
+        ctx = ssl._create_unverified_context()
         term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про|почему|зачем|как работает)?\s*', '', query.strip("?!. "), flags=re.I).strip()
         if not term: return None
         headers = {"User-Agent": "EurixEducationalAI/1.0 (https://onrender.com; contact@eurix.org)"}
         parts = []
-        # 1. Wikidata API (лицензия CC0 Public Domain)
+        # 1. Wikidata API (CC0 Public Domain)
         try:
             wd_url = f"https://wikidata.org{urllib.parse.quote(term)}&language=ru&uselang=ru&limit=1&format=json"
-            with urllib.request.urlopen(urllib.request.Request(wd_url, headers=headers), timeout=4) as r:
+            with urllib.request.urlopen(urllib.request.Request(wd_url, headers=headers), context=ctx, timeout=5) as r:
                 hits = json.loads(r.read().decode("utf-8")).get("search", [])
                 if hits:
                     lbl = hits[0].get("label", "")
                     desc = hits[0].get("description", "")
                     if lbl and desc: parts.append(f"1. Wikidata: {lbl} — {desc}.")
         except Exception: pass
-        # 2. Русская Википедия API (лицензия CC BY-SA 4.0)
+        # 2. Русская Википедия API (CC BY-SA 4.0)
         try:
             w_url = f"https://wikipedia.org{urllib.parse.quote(term)}&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&format=json&utf8=1"
-            with urllib.request.urlopen(urllib.request.Request(w_url, headers=headers), timeout=5) as r:
+            with urllib.request.urlopen(urllib.request.Request(w_url, headers=headers), context=ctx, timeout=6) as r:
                 pages = json.loads(r.read().decode("utf-8")).get("query", {}).get("pages", {})
                 for p in pages.values():
                     ext = p.get("extract", "").strip()
                     if ext:
-                        idx_n = len(parts) + 1
-                        parts.append(f"{idx_n}. Википедия: {'. '.join(ext.split('. ')[:2]).strip()}")
+                        parts.append(f"{len(parts)+1}. Википедия: {'. '.join(ext.split('. ')[:2]).strip()}")
         except Exception: pass
-        if not parts: return None
-        return "По данным:\n" + "\n".join(parts)
+        return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
         for si in range(max_new):
