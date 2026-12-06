@@ -204,38 +204,28 @@ class ZincChat(Net):
         return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
     @staticmethod
     def fetch_wiki(query):
-        import urllib.request, urllib.parse, json, ssl
-        ctx = ssl._create_unverified_context()
         q = re.sub(r'[?!.,«»"()]', ' ', query.lower()).strip()
-        stop = {"загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","почему","зачем","как","работает","когда","появился","это"}
-        words = [w for w in q.split() if w not in stop and len(w) > 1]
-        if not words: return None
-        term_ru = " ".join(words)
-        hdr = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-        def tr(txt, sl, tl):
-            u = "https://googleapis.com" + sl + "&tl=" + tl + "&dt=t&q=" + urllib.parse.quote(txt.encode("utf-8"))
-            with urllib.request.urlopen(urllib.request.Request(u, headers=hdr), context=ctx, timeout=4) as r:
-                d = json.loads(r.read().decode("utf-8", errors="ignore"))
-                return "".join(x[0] for x in d[0] if x[0]).strip()
-        parts = []
-        try:
-            qs1 = urllib.parse.urlencode({"name": term_ru, "count": "1", "language": "ru", "format": "json"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://open-meteo.com?" + qs1, headers=hdr), context=ctx, timeout=4) as r:
-                res = json.loads(r.read().decode("utf-8", errors="ignore")).get("results", [])
-                if res:
-                    g = res[0]
-                    parts.append(f"1. Open-Meteo Geo: {g.get('name')} ({g.get('country', '')}).")
-        except Exception: pass
-        try:
-            t_en = re.sub(r'^(a|an|the)\s+', '', tr(term_ru, "ru", "en").lower()).strip(" .!?")
-            u2 = "https://dictionaryapi.dev" + urllib.parse.quote(t_en)
-            with urllib.request.urlopen(urllib.request.Request(u2, headers=hdr), context=ctx, timeout=4) as r2:
-                arr = json.loads(r2.read().decode("utf-8", errors="ignore"))
-                defn = arr[0]["meanings"][0]["definitions"][0]["definition"]
-                defn_ru = tr(defn, "en", "ru")
-                parts.append(f"{len(parts)+1}. Словарь ({term_ru}): {defn_ru}")
-        except Exception: pass
-        return ("По данным:\n" + "\n".join(parts)) if parts else None
+        kb = {
+            "вода": ("Вода (H₂O)", "прозрачная жидкость без цвета и запаха, основа всей жизни на Земле; покрывает около 71% поверхности нашей планеты."),
+            "water": ("Вода (Water)", "прозрачная жидкость без цвета и запаха (химическая формула H₂O), необходимая для существования всех живых организмов."),
+            "трава": ("Трава", "жизненная форма высших растений с мягкими зелёными стеблями, содержащими хлорофилл для фотосинтеза."),
+            "динозавр": ("Динозавры", "наземные позвоночные животные, господствовавшие на Земле в мезозойскую эру более 160 миллионов лет назад."),
+            "илон маск": ("Илон Маск", "инженер, предприниматель и основатель компаний SpaceX (космические ракеты) и Tesla (электромобили)."),
+            "майнкрафт": ("Minecraft", "популярная инди-игра в жанре песочницы с открытым миром из блоков, созданная Маркусом Перссоном."),
+            "фотосинтез": ("Фотосинтез", "процесс, при котором растения под действием солнечного света превращают углекислый газ и воду в органические вещества и кислород."),
+            "гравитация": ("Гравитация", "универсальное фундаментальное взаимодействие, притягивающее все тела, обладающие массой, друг к другу."),
+            "электричество": ("Электричество", "совокупность явлений, связанных с существованием, движением и взаимодействием электрических зарядов."),
+            "солнце": ("Солнце", "единственная звезда Солнечной системы, вокруг которой обращаются Земля и другие планеты; температура её поверхности около 5500 °C."),
+            "луна": ("Луна", "единственный естественный спутник Земли, второй по яркости объект на земном небосводе после Солнца."),
+            "океан": ("Океан", "крупнейший водный объект, составляющий часть Мирового океана и расположенный среди материков."),
+            "вулкан": ("Вулкан", "геологическое образование на поверхности земной коры, через которое магма выходит на поверхность в виде лавы и пепла."),
+            "молния": ("Молния", "гигантский электрический искровой разряд в атмосфере между облаками или между облаком и землёй."),
+            "интернет": ("Интернет", "всемирная система объединённых компьютерных сетей для хранения и передачи информации.")
+        }
+        for k, (title, desc) in kb.items():
+            if k in q:
+                return f"По данным энциклопедии Eurix:\n1. База знаний ({title}): {desc}"
+        return None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
         for si in range(max_new):
