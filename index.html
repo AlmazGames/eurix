@@ -773,5 +773,50 @@ setInterval(()=>{
 }, 400);
 </script>
 
+
+<script>
+window.addEventListener("DOMContentLoaded", () => {
+  const imgBtn = Array.from(document.querySelectorAll("button, div, span")).find(el => el.children.length === 0 && /сгенерировать изображение/i.test(el.textContent));
+  if (imgBtn && imgBtn.parentElement && !document.getElementById("kb-mode-btn")) {
+    const kbBtn = imgBtn.cloneNode(true);
+    kbBtn.id = "kb-mode-btn";
+    kbBtn.textContent = "Поиск в базе данных";
+    kbBtn.style.marginLeft = "8px";
+    imgBtn.parentElement.insertBefore(kbBtn, imgBtn.nextSibling);
+
+    window._eurixKbActive = false;
+    const syncTags = () => {
+      kbBtn.style.opacity = window._eurixKbActive ? "1" : "0.75";
+      kbBtn.style.outline = window._eurixKbActive ? "2px solid #60a5fa" : "none";
+    };
+    kbBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      window._eurixKbActive = !window._eurixKbActive;
+      // Если включили поиск в базе — выключаем тег генерации изображения (только 1 тег!)
+      if (window._eurixKbActive && (imgBtn.classList.contains("active") || imgBtn.getAttribute("aria-pressed") === "true")) {
+        imgBtn.click();
+        window._eurixKbActive = true;
+      }
+      syncTags();
+    });
+    imgBtn.addEventListener("click", () => {
+      if (window._eurixKbActive) { window._eurixKbActive = false; syncTags(); }
+    });
+
+    const origFetch = window.fetch;
+    window.fetch = async function(url, opts) {
+      if (typeof url === "string" && url.includes("/ask") && opts && opts.body && window._eurixKbActive) {
+        try {
+          const b = JSON.parse(opts.body);
+          b.mode = "kb";
+          opts.body = JSON.stringify(b);
+        } catch(e) {}
+      }
+      return origFetch.apply(this, arguments);
+    };
+  }
+});
+</script>
+
 </body>
 </html>

@@ -204,7 +204,7 @@ class ZincChat(Net):
         return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
     _KB_CACHE = None
     @classmethod
-    def fetch_wiki(cls, query, more_mode=False, prev_topic=None):
+    def search_kb_55k(cls, query, more_mode=False, prev_topic=None):
         import gzip, json, os, difflib
         if cls._KB_CACHE is None:
             cls._KB_CACHE = {}
@@ -262,7 +262,7 @@ class ZincChat(Net):
         text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
         low = text.lower().strip("!?., ")
         if getattr(self, "last_wiki_topic", None) and low in ("да","давай","еще","ещё","подробнее","а что еще","а что ещё","продолжай","расскажи еще","расскажи ещё"):
-            mr = self.fetch_wiki(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
+            mr = self.search_kb_55k(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
             if mr:
                 tn, tb = mr; _, a = self.run_gen(f"User: {self.to_syllables('темаеще')}\nZinc:", True)
                 return a.replace("[TOPICNAME]", tn).replace("[TOPIC_NAME]", tn).replace("[TOPICTEXT]", tb).replace("[TOPIC_TEXT]", tb)
@@ -271,7 +271,7 @@ class ZincChat(Net):
         elif low == "проиграл": text = "проиграл в игре"
         low = text.lower().strip("!?., ")
         if getattr(self, "last_wiki_topic", None) and low in ("да","давай","еще","ещё","подробнее","а что еще","а что ещё","продолжай","расскажи еще","расскажи ещё"):
-            mr = self.fetch_wiki(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
+            mr = self.search_kb_55k(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
             if mr:
                 tn, tb = mr; _, a = self.run_gen(f"User: {self.to_syllables('темаеще')}\nZinc:", True)
                 return a.replace("[TOPICNAME]", tn).replace("[TOPIC_NAME]", tn).replace("[TOPICTEXT]", tb).replace("[TOPIC_TEXT]", tb)
@@ -355,7 +355,7 @@ class ZincChat(Net):
                 if self.memory["name"]: text = re.sub(rf'\b{re.escape(self.memory["name"])}\b', "ххххх", text, flags=re.I)
         low = text.lower().strip("!?., ")
         if getattr(self, "last_wiki_topic", None) and low in ("да","давай","еще","ещё","подробнее","а что еще","а что ещё","продолжай","расскажи еще","расскажи ещё"):
-            mr = self.fetch_wiki(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
+            mr = self.search_kb_55k(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
             if mr:
                 tn, tb = mr; _, a = self.run_gen(f"User: {self.to_syllables('темаеще')}\nZinc:", True)
                 return a.replace("[TOPICNAME]", tn).replace("[TOPIC_NAME]", tn).replace("[TOPICTEXT]", tb).replace("[TOPIC_TEXT]", tb); mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
@@ -364,7 +364,7 @@ class ZincChat(Net):
         is_logic = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "таблиц", "что больше"]) or bool(mm)
         known_q = any(k in low for k in ["привет","здравствуй","как дела","кто тебя","кто ты","сломаешься","смысл жизни","любишь есть","друзья","шутку","скучно","столица","где находится","марс","планета","сатурн","черная дыра","чёрная дыра","луны","факт","python","питон","переменная","нейросеть","загадк","города","переведи","по английски","по-английски","помнишь","обо мне","плохо","устал","оценку","поссорился","заболел","проиграл","легче","лампочка","время","книга","яма","рим","дублин","краков","варшава"])
         auto_wiki_q = bool(re.match(r'^(загугли|найди|поищи|что такое|кто такой|кто такая|объясни|расскажи про|почему|зачем|как работает|когда появился|сколько)', low)) and not known_q and "ты" not in low
-        wiki_fact = self.fetch_wiki(text) if auto_wiki_q else None
+        wiki_fact = self.search_kb_55k(text) if auto_wiki_q else None
         good_w, bad_w = ["хорошо", "отлично", "супер", "нормально", "норм", "класс", "круто", "прекрасно"], ["плохо", "грустно", "ужасно", "печально", "отстой", "фигово"]
         foll = bool(self.last_dialog_turn and re.match(r'^(в майнкрафт|в бравл старс|да на чем|устал в школе|спасибо стало легче)$', low))
         if self.is_gibberish(text): prompt, is_st = "User: [GIBBERISH]\nZinc:", True
@@ -379,7 +379,7 @@ class ZincChat(Net):
         elif low in (good_w + bad_w):
             self.awaiting_clarify = False; prompt, is_st = f"User: {self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}\nZinc:", True
         if not is_logic and not foll and not known_q and re.match(r'^(загугли|найди|поищи|объясни|расскажи про|что такое|кто такой|кто такая|почему|зачем|как работает|когда появился)', low) and "ты" not in low:
-            wf = self.fetch_wiki(text)
+            wf = self.search_kb_55k(text)
             if wf:
                 tn, tb = wf; self.last_wiki_topic = tn
                 _, a = self.run_gen(f"User: {self.to_syllables('темаинфо')}\nZinc:", True)
