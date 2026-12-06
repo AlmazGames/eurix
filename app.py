@@ -238,6 +238,21 @@ class ZincChat(Net):
                         desc_ru = json.loads(r3.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", desc_en)
                     parts.append(f"{len(parts)+1}. OpenAlex ({term_ru}): {desc_ru}.")
         except Exception: pass
+        if not parts:
+            try:
+                q_tr = urllib.parse.urlencode({"q": term_ru, "langpair": "ru|en"}, encoding="utf-8")
+                with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_tr, headers=hdr), context=ctx, timeout=4) as r:
+                    t_en = json.loads(r.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", term_ru).strip(" .!?").lower()
+                dm_url = "https://datamuse.com?" + urllib.parse.urlencode({"sp": t_en, "md": "d", "max": "1"}, encoding="utf-8")
+                with urllib.request.urlopen(urllib.request.Request(dm_url, headers=hdr), context=ctx, timeout=4) as r2:
+                    dm = json.loads(r2.read().decode("utf-8", errors="ignore"))
+                    if dm and dm[0].get("defs"):
+                        d_en = re.sub(r'^[a-z]+\t', '', dm[0]["defs"][0])
+                        q_b = urllib.parse.urlencode({"q": d_en, "langpair": "en|ru"}, encoding="utf-8")
+                        with urllib.request.urlopen(urllib.request.Request("https://translated.net?" + q_b, headers=hdr), context=ctx, timeout=4) as r3:
+                            d_ru = json.loads(r3.read().decode("utf-8", errors="ignore")).get("responseData", {}).get("translatedText", d_en)
+                        parts.append(f"1. Словарь ({term_ru}): {d_ru}.")
+            except Exception: pass
         return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
@@ -367,7 +382,7 @@ class ZincChat(Net):
         if not is_logic and not foll and not known_q and re.match(r'^(загугли|найди|поищи|объясни|расскажи про|что такое|кто такой|кто такая|почему|зачем|как работает|когда появился)', low) and "ты" not in low:
             wf = self.fetch_wiki(text)
             if wf: return wf
-            return "Не удалось найти точную статью в Wikidata и Википедии — попробуй уточнить запрос!"
+            return "Не удалось найти определение по этому запросу — попробуй задать вопрос другими словами!"
         else:
             q_s, self.awaiting_clarify = self.syll_safe(text), False
             words_det = [w for w in re.findall(r'[а-яА-ЯёЁ]{4,}', text) if w.lower() not in ["сегодня","вчера","очень","просто","потому","когда","потом","меня","тебя","один","было","были"]]
