@@ -205,21 +205,33 @@ class ZincChat(Net):
     @staticmethod
     def fetch_wiki(query):
         import urllib.request, urllib.parse, json
+        term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про|почему|зачем|как работает)?\s*', '', query.strip("?!. "), flags=re.I).strip()
+        if not term: return None
+        headers = {"User-Agent": "EurixEducationalAI/1.0 (https://onrender.com; contact@eurix.org)"}
+        parts = []
+        # 1. Wikidata API (лицензия CC0 Public Domain)
         try:
-            term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про)?\s*', '', query.strip("?!. "), flags=re.I).strip()
-            if not term: return None
-            headers = {"User-Agent": "EurixEducationalBot/1.0 (https://onrender.com; contact@eurix.local)"}
-            url = f"https://wikipedia.org{urllib.parse.quote(term)}&srlimit=1&format=json&utf8=1"
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=5) as r:
-                hits = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
-            if not hits: return None
-            title = hits[0]["title"].replace(" ", "_")
-            url2 = f"https://wikipedia.org{urllib.parse.quote(title)}"
-            with urllib.request.urlopen(urllib.request.Request(url2, headers=headers), timeout=5) as r:
-                ext = json.loads(r.read().decode("utf-8")).get("extract", "").strip()
-                if ext: return ". ".join(ext.split(". ")[:2]).strip()
-        except Exception: return None
-        return None
+            wd_url = f"https://wikidata.org{urllib.parse.quote(term)}&language=ru&uselang=ru&limit=1&format=json"
+            with urllib.request.urlopen(urllib.request.Request(wd_url, headers=headers), timeout=4) as r:
+                hits = json.loads(r.read().decode("utf-8")).get("search", [])
+                if hits:
+                    lbl = hits[0].get("label", "")
+                    desc = hits[0].get("description", "")
+                    if lbl and desc: parts.append(f"1. Wikidata: {lbl} — {desc}.")
+        except Exception: pass
+        # 2. Русская Википедия API (лицензия CC BY-SA 4.0)
+        try:
+            w_url = f"https://wikipedia.org{urllib.parse.quote(term)}&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&format=json&utf8=1"
+            with urllib.request.urlopen(urllib.request.Request(w_url, headers=headers), timeout=5) as r:
+                pages = json.loads(r.read().decode("utf-8")).get("query", {}).get("pages", {})
+                for p in pages.values():
+                    ext = p.get("extract", "").strip()
+                    if ext:
+                        idx_n = len(parts) + 1
+                        parts.append(f"{idx_n}. Википедия: {'. '.join(ext.split('. ')[:2]).strip()}")
+        except Exception: pass
+        if not parts: return None
+        return "По данным:\n" + "\n".join(parts)
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
         for si in range(max_new):
@@ -365,7 +377,7 @@ class ZincChat(Net):
             pretty = pretty.replace("[CALC_LAST]", f"\n[Калькулятор]: {a} {'+' if '+' in self.last_raw_expr else '-'} {b} = {a + b if '+' in self.last_raw_expr else a - b}")
         active = task_name or self.memory["name"]
         pretty = (pretty.replace("ххххх", active) if active else pretty.replace(", ххххх", "").replace("ххххх", "друг")).replace("[AGE]", self.memory["age"] or "")
-        if wiki_fact: return f"Вот что я нашёл в энциклопедии: {wiki_fact}".strip()
+        if wiki_fact: return wiki_fact
         if bool(re.match(r"^(загугли|найди|поищи|что такое|кто такой|кто такая|объясни)", low)) and "ты" not in low: return "Не удалось подключиться к Википедии по этому запросу — попробуй уточнить название!"
         if self.memory["name"] and self.memory["name"] not in pretty and not is_logic and not pretty.endswith("?"):
             self.name_turn_cd += 1
