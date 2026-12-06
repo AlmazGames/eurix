@@ -357,6 +357,10 @@ class ZincChat(Net):
             prompt, is_st = f"User: {self.to_syllables('веткауточни')}\nZinc:", True
         elif low in (good_w + bad_w):
             self.awaiting_clarify = False; prompt, is_st = f"User: {self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}\nZinc:", True
+        if not is_logic and not foll and not known_q and re.match(r'^(загугли|найди|поищи|объясни|расскажи про|что такое|кто такой|кто такая|почему|зачем|как работает|когда появился)', low) and "ты" not in low:
+            wf = self.fetch_wiki(text)
+            if wf: return wf
+            return "Не удалось найти точную статью в Wikidata и Википедии — попробуй уточнить запрос!"
         else:
             q_s, self.awaiting_clarify = self.syll_safe(text), False
             words_det = [w for w in re.findall(r'[а-яА-ЯёЁ]{4,}', text) if w.lower() not in ["сегодня","вчера","очень","просто","потому","когда","потом","меня","тебя","один","было","были"]]
