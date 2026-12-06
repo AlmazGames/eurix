@@ -218,17 +218,14 @@ class ZincChat(Net):
                 d = json.loads(r.read().decode("utf-8", errors="ignore"))
                 return "".join(x[0] for x in d[0] if x[0]).strip()
         parts = []
-        # 1. Open-Meteo Geo (города, страны, реки, горы)
         try:
             qs1 = urllib.parse.urlencode({"name": term_ru, "count": "1", "language": "ru", "format": "json"}, encoding="utf-8")
             with urllib.request.urlopen(urllib.request.Request("https://open-meteo.com?" + qs1, headers=hdr), context=ctx, timeout=4) as r:
                 res = json.loads(r.read().decode("utf-8", errors="ignore")).get("results", [])
                 if res:
                     g = res[0]
-                    pop = f", население ~{g['population']:,} чел.".replace(",", " ") if g.get("population") else ""
-                    parts.append(f"1. Open-Meteo Geo: {g.get('name')} ({g.get('country', '')}{pop}).")
+                    parts.append(f"1. Open-Meteo Geo: {g.get('name')} ({g.get('country', '')}).")
         except Exception: pass
-        # 2. Free Dictionary API (знает любое слово: вода, трава, динозавр, солнце и др.)
         try:
             t_en = re.sub(r'^(a|an|the)\s+', '', tr(term_ru, "ru", "en").lower()).strip(" .!?")
             u2 = "https://dictionaryapi.dev" + urllib.parse.quote(t_en)
