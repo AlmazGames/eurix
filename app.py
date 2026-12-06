@@ -211,7 +211,7 @@ class ZincChat(Net):
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
         term = " ".join(words)
-        hdr = {"User-Agent": "Mozilla/5.0 (compatible; EurixBot/1.0)"}
+        hdr = {"User-Agent": "EurixAI/1.0 (https://eurix-60mz.onrender.com; admin@eurix.app)", "Accept": "application/json"}
         parts = []
         try:
             qs = urllib.parse.urlencode({"action":"wbsearchentities","search":term,"language":"ru","uselang":"ru","limit":"1","format":"json"}, encoding="utf-8")
