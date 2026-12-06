@@ -211,30 +211,26 @@ class ZincChat(Net):
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
         term = " ".join(words)
-        hdr = {"User-Agent": "curl/8.5.0", "Accept": "application/json"}
+        hdr = {"User-Agent": "EurixServer/1.0", "Accept": "application/json"}
         parts = []
-        # 1. DBpedia Lookup API (открытая база знаний CC BY-SA, работает с IP Render)
+        # 1. Open-Meteo Geo Knowledge API (города, страны, географические объекты)
         try:
-            qs = urllib.parse.urlencode({"query": term, "format": "json", "maxResults": "1"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://dbpedia.org?" + qs, headers=hdr), context=ctx, timeout=6) as r:
-                docs = json.loads(r.read().decode("utf-8", errors="ignore")).get("docs", [])
-                if docs:
-                    lbl = re.sub(r'<[^>]+>', '', (docs[0].get("label") or [term])[0])
-                    com = re.sub(r'<[^>]+>', '', (docs[0].get("comment") or [""])[0]).strip()
-                    if com: parts.append("1. DBpedia: " + lbl + " — " + ". ".join(com.split(". ")[:2]).strip())
-        except Exception as e:
-            print("DBP_ERR:", repr(e))
-        # 2. Русская Википедия через OpenSearch API (не блокируется на Render)
+            qs1 = urllib.parse.urlencode({"name": term, "count": "1", "language": "ru", "format": "json"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://open-meteo.com?" + qs1, headers=hdr), context=ctx, timeout=5) as r:
+                res = json.loads(r.read().decode("utf-8", errors="ignore")).get("results", [])
+                if res:
+                    g = res[0]
+                    pop = f", население ~{g['population']:,} чел.".replace(",", " ") if g.get("population") else ""
+                    parts.append(f"1. Open-Meteo Geo: {g.get('name')} ({g.get('country', '')}{pop}, координаты: {g.get('latitude')}°, {g.get('longitude')}°).")
+        except Exception: pass
+        # 2. OpenAlex Open Knowledge API (лицензия CC0, работает с IP Render без блокировок)
         try:
-            qs2 = urllib.parse.urlencode({"action": "opensearch", "search": term, "limit": "1", "namespace": "0", "format": "json"}, encoding="utf-8")
-            with urllib.request.urlopen(urllib.request.Request("https://wikipedia.org?" + qs2, headers=hdr), context=ctx, timeout=6) as r:
-                res = json.loads(r.read().decode("utf-8", errors="ignore"))
-                if len(res) >= 3 and res[1]:
-                    title = res[1][0]
-                    desc = res[2][0] if res[2] and res[2][0] else f"статья «{title}» в энциклопедии"
-                    parts.append(f"{len(parts)+1}. Википедия ({title}): {desc}")
-        except Exception as e:
-            print("OS_ERR:", repr(e))
+            qs2 = urllib.parse.urlencode({"search": term, "per-page": "1"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://openalex.org?" + qs2, headers=hdr), context=ctx, timeout=5) as r:
+                res2 = json.loads(r.read().decode("utf-8", errors="ignore")).get("results", [])
+                if res2 and res2[0].get("description"):
+                    parts.append(f"{len(parts)+1}. OpenAlex: {res2[0].get('display_name', term)} — {res2[0]['description']}.")
+        except Exception: pass
         return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
