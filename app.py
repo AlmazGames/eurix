@@ -214,7 +214,7 @@ class ZincChat(Net):
         headers = {"User-Agent": "Mozilla/5.0 (compatible; EurixBot/1.0)"}
         parts = []
         try:
-            wd_url = "https://wikidata.org" + urllib.parse.quote(term) + "&language=ru&uselang=ru&limit=1&format=json"
+            wd_url = "https://wikidata.org" + urllib.parse.quote(term.encode("utf-8")) + "&language=ru&uselang=ru&limit=1&format=json"
             req = urllib.request.Request(wd_url, headers=headers)
             with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
                 hits = json.loads(r.read().decode("utf-8")).get("search", [])
@@ -223,7 +223,7 @@ class ZincChat(Net):
         except Exception as e:
             print("WD_ERR:", e)
         try:
-            w_url = "https://wikipedia.org" + urllib.parse.quote(term) + "&srlimit=1&format=json&utf8=1"
+            w_url = "https://wikipedia.org" + urllib.parse.quote(term.encode("utf-8")) + "&srlimit=1&format=json&utf8=1"
             req = urllib.request.Request(w_url, headers=headers)
             with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
                 sh = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
