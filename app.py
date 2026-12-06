@@ -208,12 +208,16 @@ class ZincChat(Net):
         try:
             term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про)?\s*', '', query.strip("?!. "), flags=re.I).strip()
             if not term: return None
-            headers = {"User-Agent": "Mozilla/5.0 (compatible; EurixBot/1.0; +https://github.com)"}
-            url = f"https://wikipedia.org{urllib.parse.quote(term)}&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&format=json&utf8=1"
+            headers = {"User-Agent": "EurixEducationalBot/1.0 (https://onrender.com; contact@eurix.local)"}
+            url = f"https://wikipedia.org{urllib.parse.quote(term)}&srlimit=1&format=json&utf8=1"
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=5) as r:
-                pages = json.loads(r.read().decode("utf-8")).get("query", {}).get("pages", {})
-            for p in pages.values():
-                if p.get("extract", "").strip(): return p["extract"].strip()
+                hits = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
+            if not hits: return None
+            title = hits[0]["title"].replace(" ", "_")
+            url2 = f"https://wikipedia.org{urllib.parse.quote(title)}"
+            with urllib.request.urlopen(urllib.request.Request(url2, headers=headers), timeout=5) as r:
+                ext = json.loads(r.read().decode("utf-8")).get("extract", "").strip()
+                if ext: return ". ".join(ext.split(". ")[:2]).strip()
         except Exception: return None
         return None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
@@ -237,20 +241,41 @@ class ZincChat(Net):
         self.smile_streak = self.smile_streak + 1 if ("))" in raw_q or ":)" in raw_q) else max(0, self.smile_streak - 1)
         text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
         low = text.lower().strip("!?., ")
+        m_dt = re.search(r'(?:когда\s+(?:было|будет)|сколько\s+дней\s+(?:назад|до))\s+(\d{1,2})\s+(январ[яь]|феврал[яь]|март[а]?|апрел[яь]|ма[яй]|июн[яь]|июл[яь]|август[а]?|сентябр[яь]|октябр[яь]|ноябр[яь]|декабр[яь])(?:\s+(\d{4}))?', low)
+        if m_dt:
+            import datetime
+            months = {"январ":1,"феврал":2,"март":3,"апрел":4,"ма":5,"июн":6,"июл":7,"август":8,"сентябр":9,"октябр":10,"ноябр":11,"декабр":12}
+            day = int(m_dt.group(1))
+            mon = next(v for k, v in months.items() if m_dt.group(2).startswith(k))
+            today = datetime.date.today()
+            if m_dt.group(3):
+                yr = int(m_dt.group(3))
+            else:
+                cand = datetime.date(today.year, mon, day)
+                yr = today.year - 1 if ("было" in low and cand > today) else (today.year + 1 if ("будет" in low and cand < today) else today.year)
+            target = datetime.date(yr, mon, day)
+            diff = (today - target).days
+            wd = ["понедельник","вторник","среда","четверг","пятница","суббота","воскресенье"][target.weekday()]
+            if diff > 0:
+                return f"{day} {m_dt.group(2)} {yr} года ({wd}) было ровно {diff} дн. назад (сегодня {today.strftime('%d.%m.%Y')}) :)"
+            elif diff < 0:
+                return f"{day} {m_dt.group(2)} {yr} года ({wd}) наступит через {abs(diff)} дн. (сегодня {today.strftime('%d.%m.%Y')}) :)"
+            return f"Это же сегодня — {today.strftime('%d.%m.%Y')} ({wd})!"
+
         if self.pending_game:
             desc = re.sub(r'^(это\s+)?(игра\s+)?(про\s+)?', '', text.strip("!. "), flags=re.I).strip()
             g_nom = re.sub(r'(ию|у|ю)$', lambda m: 'ия' if m.group(1)=='ию' else ('а' if m.group(1)=='у' else 'я'), self.pending_game)
             self.games_db[g_nom.lower()] = (g_nom, desc)
             self.memory["facts"].append(f"игра {g_nom} (про {desc})")
             self.pending_game = None
-            _, ans = self.run_gen(f"User: {self.to_syllables('игразапомни')}\nZinc:", False)
+            _, ans = self.run_gen(f"User: {self.to_syllables('игразапомни')}\nZinc:", True)
             return ans.replace("[GAME_NAME]", g_nom).replace("[GAME_DESC]", desc)
         m_g_ask = re.search(r'(?:про что|ты помнишь(?:\s+игру)?)\s+([а-яА-ЯёЁa-zA-Z0-9\s-]{2,25})', low)
         if m_g_ask:
             q_g = m_g_ask.group(1).strip()
             for k_g, (orig_g, desc_g) in self.games_db.items():
                 if q_g in k_g or k_g in q_g or q_g[:4] == k_g[:4]:
-                    _, ans = self.run_gen(f"User: {self.to_syllables('играрасскажи')}\nZinc:", False)
+                    _, ans = self.run_gen(f"User: {self.to_syllables('играрасскажи')}\nZinc:", True)
                     return ans.replace("[GAME_NAME]", orig_g).replace("[GAME_DESC]", desc_g)
         m_play = re.search(r'(?:я\s+)?играю\s+в\s+([а-яА-ЯёЁa-zA-Z0-9\s-]{2,25})', text.strip("!. "), flags=re.I)
         if m_play:
@@ -258,10 +283,10 @@ class ZincChat(Net):
             if not any(x in g_raw.lower() for x in ["майнкрафт", "бравл старс", "бравл"]):
                 for k_g, (orig_g, desc_g) in self.games_db.items():
                     if g_raw.lower()[:4] == k_g[:4]:
-                        _, ans = self.run_gen(f"User: {self.to_syllables('играрасскажи')}\nZinc:", False)
+                        _, ans = self.run_gen(f"User: {self.to_syllables('играрасскажи')}\nZinc:", True)
                         return ans.replace("[GAME_NAME]", orig_g).replace("[GAME_DESC]", desc_g)
                 self.pending_game = g_raw
-                _, ans = self.run_gen(f"User: {self.to_syllables('играспроси')}\nZinc:", False)
+                _, ans = self.run_gen(f"User: {self.to_syllables('играспроси')}\nZinc:", True)
                 return ans.replace("[GAME_NAME]", g_raw)
 
         m_rem = re.match(r'^(?:запомни|запиши)(?:,\s*что|\s+что)?\s+(.+)$', text, flags=re.I)
@@ -319,13 +344,15 @@ class ZincChat(Net):
         self.last_dialog_turn = f"User: {self.syll_safe(text)}\nZinc: {raw} <EOS>"
         self.asked_mood = any(q in pretty.lower() for q in ["как у тебя дела", "как проходит твой день", "как твоё настроение", "как твои дела", "а у тебя как"])
         pretty = re.sub(r'\[REV:(\d+)\]', lambda m: m.group(1)[::-1], pretty).replace("[MOOD_W]", self.custom_word)
+        if "[AGE]" in text and self.memory["age"]: return f"Отлично, запомнил, что тебе {self.memory['age']}! Буду иметь в виду в нашей беседе."
         if "[AGE]" in text and ("[MEM_QUOTE]" in pretty or "нанил" in pretty or "тепомнил" in pretty): pretty = f"Отлично, запомнил, что тебе {self.memory['age']}! Буду иметь в виду в нашей беседе."
         if "[CALC_LAST]" in pretty and self.last_raw_expr:
             a, b = map(int, re.split(r'[+-]', self.last_raw_expr))
             pretty = pretty.replace("[CALC_LAST]", f"\n[Калькулятор]: {a} {'+' if '+' in self.last_raw_expr else '-'} {b} = {a + b if '+' in self.last_raw_expr else a - b}")
         active = task_name or self.memory["name"]
         pretty = (pretty.replace("ххххх", active) if active else pretty.replace(", ххххх", "").replace("ххххх", "друг")).replace("[AGE]", self.memory["age"] or "")
-        if wiki_fact: return f"{pretty} {wiki_fact}".strip()
+        if wiki_fact: return f"Вот что я нашёл в энциклопедии: {wiki_fact}".strip()
+        if bool(re.match(r"^(загугли|найди|поищи|что такое|кто такой|кто такая|объясни)", low)) and "ты" not in low: return "Не удалось подключиться к Википедии по этому запросу — попробуй уточнить название!"
         if self.memory["name"] and self.memory["name"] not in pretty and not is_logic and not pretty.endswith("?"):
             self.name_turn_cd += 1
             if self.name_turn_cd % 2 == 0: pretty = pretty.rstrip(".!") + f", {self.memory['name']}!"
@@ -333,7 +360,7 @@ class ZincChat(Net):
             if self.smile_streak == 0 and self.heart_streak == 0: pretty = pretty.replace(" :)", ".").replace(":)", "")
             elif self.heart_streak >= 1: pretty = (pretty.rstrip(".!") + " <3" if "<3" not in pretty else pretty) + " ❤️"
             elif self.smile_streak >= 2: pretty = (pretty.rstrip(".!") + " ))" if not pretty.endswith("))") else pretty) + " 😊"
-        return pretty
+        return re.sub(r"[.,\s]+Не!$", ".", pretty).replace("..", ".")
 
 
 class MathNet(Net):
