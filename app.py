@@ -204,36 +204,37 @@ class ZincChat(Net):
         return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
     @staticmethod
     def fetch_wiki(query):
-        import urllib.request, urllib.parse, json, ssl, gzip
+        import urllib.request, urllib.parse, json, ssl
         ctx = ssl._create_unverified_context()
         q = re.sub(r'[?!.,«»"()]', ' ', query.lower()).strip()
         stop = {"загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","почему","зачем","как","работает","когда","появился","это"}
         words = [w for w in q.split() if w not in stop and len(w) > 1]
         if not words: return None
         term = " ".join(words)
-        hdr = {"User-Agent": "EurixBot/1.0 (https://eurix-60mz.onrender.com; contact@eurix.org)", "Accept": "application/json", "Accept-Encoding": "identity"}
-        def get_json(url):
-            req = urllib.request.Request(url, headers=hdr)
-            with urllib.request.urlopen(req, context=ctx, timeout=6) as r:
-                raw = r.read()
-                if raw[:2] == b"\x1f\x8b": raw = gzip.decompress(raw)
-                return json.loads(raw.decode("utf-8", errors="ignore"))
+        hdr = {"User-Agent": "curl/8.5.0", "Accept": "application/json"}
         parts = []
+        # 1. DBpedia Lookup API (открытая база знаний CC BY-SA, работает с IP Render)
         try:
-            qs = urllib.parse.urlencode({"action":"wbsearchentities","search":term,"language":"ru","uselang":"ru","limit":"1","format":"json"}, encoding="utf-8")
-            hits = get_json("https://wikidata.org?" + qs).get("search", [])
-            if hits and hits[0].get("description"):
-                parts.append("1. Wikidata: " + hits[0].get("label", term) + " — " + hits[0]["description"] + ".")
+            qs = urllib.parse.urlencode({"query": term, "format": "json", "maxResults": "1"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://dbpedia.org?" + qs, headers=hdr), context=ctx, timeout=6) as r:
+                docs = json.loads(r.read().decode("utf-8", errors="ignore")).get("docs", [])
+                if docs:
+                    lbl = re.sub(r'<[^>]+>', '', (docs[0].get("label") or [term])[0])
+                    com = re.sub(r'<[^>]+>', '', (docs[0].get("comment") or [""])[0]).strip()
+                    if com: parts.append("1. DBpedia: " + lbl + " — " + ". ".join(com.split(". ")[:2]).strip())
         except Exception as e:
-            print("WD_ERR:", repr(e))
+            print("DBP_ERR:", repr(e))
+        # 2. Русская Википедия через OpenSearch API (не блокируется на Render)
         try:
-            qs2 = urllib.parse.urlencode({"action":"query","list":"search","srsearch":term,"srlimit":"1","format":"json","utf8":"1"}, encoding="utf-8")
-            sh = get_json("https://wikipedia.org?" + qs2).get("query", {}).get("search", [])
-            if sh:
-                snip = re.sub(r'<[^>]+>', '', sh[0].get("snippet", "")).strip()
-                if snip: parts.append(str(len(parts)+1) + ". Википедия (" + sh[0]["title"] + "): " + snip + "...")
+            qs2 = urllib.parse.urlencode({"action": "opensearch", "search": term, "limit": "1", "namespace": "0", "format": "json"}, encoding="utf-8")
+            with urllib.request.urlopen(urllib.request.Request("https://wikipedia.org?" + qs2, headers=hdr), context=ctx, timeout=6) as r:
+                res = json.loads(r.read().decode("utf-8", errors="ignore"))
+                if len(res) >= 3 and res[1]:
+                    title = res[1][0]
+                    desc = res[2][0] if res[2] and res[2][0] else f"статья «{title}» в энциклопедии"
+                    parts.append(f"{len(parts)+1}. Википедия ({title}): {desc}")
         except Exception as e:
-            print("WIKI_ERR:", repr(e))
+            print("OS_ERR:", repr(e))
         return ("По данным:\n" + "\n".join(parts)) if parts else None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
