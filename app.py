@@ -197,7 +197,7 @@ class ZincChat(Net):
         return re.sub(r'[а-яА-ЯёЁ]+', lambda m: sw(m.group(0)), text)
     def syll_safe(self, text): return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
     def encode(self, s):
-        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[GAME_NAME\]|\[GAME_DESC\]|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—: ]', s)
+        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[TOPIC_WORD\]|\[DATE_ANS\]|\[GAME_NAME\]|\[GAME_DESC\]|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—:()\[\]\' ]', s)
         return [self.stoi[t] for t in toks if t in self.stoi]
     @staticmethod
     def is_gibberish(t):
@@ -224,6 +224,9 @@ class ZincChat(Net):
         ids = self.encode(prompt)[-140:]; out = []
         for si in range(max_new):
             lg = self.last_logits(ids[-140:])
+            for bad_tok in ["[TOPIC_WORD]", "[GAME_NAME]", "[GAME_DESC]", "[DATE_ANS]", "[MEM_QUOTE]", "[MOOD_W]", "[AGE]"]:
+                if bad_tok in self.stoi and bad_tok not in prompt and not any(k in prompt for k in ["свободный", "игра", "дата", "[MEM_", "[RECALL_", "веткауточни", "[AGE]"]):
+                    lg[self.stoi[bad_tok]] = -1e9
             for bad_tok in ["[GAME_NAME]", "[GAME_DESC]", "[MEM_QUOTE]", "[MOOD_W]", "[AGE]"]:
                 if bad_tok in self.stoi and bad_tok not in prompt and not any(k in prompt for k in ["игра", "[MEM_", "[RECALL_", "веткауточни", "[AGE]"]):
                     lg[self.stoi[bad_tok]] = -1e9
@@ -322,7 +325,9 @@ class ZincChat(Net):
         low = text.lower().strip("!?., "); mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
         if mm: self.last_raw_expr = f"{mm.group(1)}{mm.group(2)}{mm.group(3)}"
         is_logic = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "таблиц", "что больше"]) or bool(mm)
-        wiki_fact = self.fetch_wiki(text) if (bool(re.match(r'^(загугли|найди|поищи|что такое|кто такой|кто такая|объясни)', low)) and "ты" not in low) else None
+        known_q = any(k in low for k in ["привет","здравствуй","как дела","кто тебя","кто ты","сломаешься","смысл жизни","любишь есть","друзья","шутку","скучно","столица","где находится","марс","планета","сатурн","черная дыра","чёрная дыра","луны","факт","python","питон","переменная","нейросеть","загадк","города","переведи","по английски","по-английски","помнишь","обо мне","плохо","устал","оценку","поссорился","заболел","проиграл","легче","лампочка","время","книга","яма","рим","дублин","краков","варшава"])
+        auto_wiki_q = bool(re.match(r'^(загугли|найди|поищи|что такое|кто такой|кто такая|объясни|расскажи про|почему|зачем|как работает|когда появился|сколько)', low)) and not known_q and "ты" not in low
+        wiki_fact = self.fetch_wiki(text) if auto_wiki_q else None
         good_w, bad_w = ["хорошо", "отлично", "супер", "нормально", "норм", "класс", "круто", "прекрасно"], ["плохо", "грустно", "ужасно", "печально", "отстой", "фигово"]
         foll = bool(self.last_dialog_turn and re.match(r'^(в майнкрафт|в бравл старс|да на чем|устал в школе|спасибо стало легче)$', low))
         if self.is_gibberish(text): prompt, is_st = "User: [GIBBERISH]\nZinc:", True
@@ -338,6 +343,11 @@ class ZincChat(Net):
             self.awaiting_clarify = False; prompt, is_st = f"User: {self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}\nZinc:", False
         else:
             q_s, self.awaiting_clarify = self.syll_safe(text), False
+            words_det = [w for w in re.findall(r'[а-яА-ЯёЁ]{4,}', text) if w.lower() not in ["сегодня","вчера","очень","просто","потому","когда","потом","меня","тебя","один","было","были"]]
+            if not is_logic and not foll and not known_q and len(words_det) >= 2 and "играю в" not in low and "когда было" not in low:
+                topic_w = " ".join(words_det[-2:])
+                _, ans = self.run_gen(f"User: {self.to_syllables('свободныйподхват')}\nZinc:", False)
+                return ans.replace("[TOPICWORD]", topic_w).replace("[TOPIC_WORD]", topic_w)
             prompt, is_st = (f"{self.last_dialog_turn}\nUser: {q_s}\nZinc:" if foll else f"User: {q_s}\nZinc:"), (is_logic or foll)
         raw, pretty = self.run_gen(prompt, is_st, temp, max_new)
         if is_logic: self.last_task_turn = f"User: {self.syll_safe(text)}\nZinc: {raw} <EOS>"
