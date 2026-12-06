@@ -197,43 +197,52 @@ class ZincChat(Net):
         return re.sub(r'[а-яА-ЯёЁ]+', lambda m: sw(m.group(0)), text)
     def syll_safe(self, text): return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
     def encode(self, s):
-        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[TOPIC_WORD\]|\[DATE_ANS\]|\[GAME_NAME\]|\[GAME_DESC\]|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—:()\[\]\' ]', s)
+        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[TOPIC_NAME\]|\[TOPIC_TEXT\]|\[TOPIC_WORD\]|\[DATE_ANS\]|\[GAME_NAME\]|\[GAME_DESC\]|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—:()\[\]\' ]', s)
         return [self.stoi[t] for t in toks if t in self.stoi]
     @staticmethod
     def is_gibberish(t):
         return any(w.lower() != "ххххх" and len(w) >= 5 and (re.search(r'[бвгджзйклмнпрстфхцчшщ]{5,}', w, flags=re.I) or len(re.findall(r'[аеёиоуыэюя]', w, flags=re.I))/len(w) < 0.12) for w in re.findall(r'[а-яА-ЯёЁ]+', t))
     _KB_CACHE = None
     @classmethod
-    def fetch_wiki(cls, query):
-        import gzip, json, os
+    def fetch_wiki(cls, query, more_mode=False, prev_topic=None):
+        import gzip, json, os, difflib
         if cls._KB_CACHE is None:
             cls._KB_CACHE = {}
             if os.path.exists("eurix_kb.json.gz"):
                 with gzip.open("eurix_kb.json.gz", "rt", encoding="utf-8") as f: cls._KB_CACHE = json.load(f)
+            cls._KB_CACHE.update({"ютуб":("YouTube (Ютуб)","крупнейший в мире видеохостинг, где пользователи смотрят, загружают и комментируют видеоролики и стримы."),"шахматы":("Шахматы","настольная логическая игра для двух игроков на 64-клеточной доске, развивающая стратегию и тактику."),"смартфон":("Смартфон","мобильный телефон с операционной системой, сенсорным экраном и выходом в интернет.")})
+        if more_mode and prev_topic and prev_topic.lower() in cls._KB_CACHE:
+            t, d = cls._KB_CACHE[prev_topic.lower()]
+            d_c = re.sub(r'^(\d+\.\s*)?(м\.|ж\.|ср\.|мн\.)\s*', '', d)
+            rest = d_c[260:].strip()
+            return (t, rest if rest else "по этой теме это все основные сведения из моей энциклопедии!")
         q = re.sub(r'[?!.,«»"()]', ' ', query.lower()).strip()
         stop = {"загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","такие","почему","зачем","как","работает","когда","появился","это"}
         words = [w for w in q.split() if w not in stop and len(w) > 2]
         if not words: return None
-        # 1. Точное совпадение заголовка
         phrase = " ".join(words)
-        if phrase in cls._KB_CACHE:
-            t, d = cls._KB_CACHE[phrase]
-            return f"По данным энциклопедии Eurix ({len(cls._KB_CACHE)} статей):\n1. {t}: {d}"
-        # 2. Поиск по корням ключевых слов
-        roots = [w[:max(4, len(w)-2)] for w in words]
-        best_score, best_item = 0, None
-        for k, (t, d) in cls._KB_CACHE.items():
-            sc = sum(3 for r in roots if r in k) + sum(1 for r in roots if r in d.lower())
-            if sc > best_score: best_score, best_item = sc, (t, d)
-        if best_score >= 3 and best_item:
-            return f"По данным энциклопедии Eurix ({len(cls._KB_CACHE)} статей):\n1. {best_item[0]}: {best_item[1]}"
+        item = cls._KB_CACHE.get(phrase)
+        if not item and len(words) == 1:
+            cl = difflib.get_close_matches(phrase, cls._KB_CACHE.keys(), n=1, cutoff=0.76)
+            if cl: item = cls._KB_CACHE[cl[0]]
+        if not item:
+            roots = [w[:max(4, len(w)-2)] for w in words]
+            bsc, bit = 0, None
+            for k, v in cls._KB_CACHE.items():
+                sc = sum(4 for r in roots if k.startswith(r)) + sum(2 for r in roots if r in k)
+                if sc > bsc: bsc, bit = sc, v
+            if bsc >= 4: item = bit
+        if item:
+            t, d = item
+            d_c = re.sub(r'^(\d+\.\s*)?(м\.|ж\.|ср\.|мн\.)\s*', '', d)
+            return (t, d_c[:260].rsplit(" ", 1)[0] + ("..." if len(d_c) > 260 else ""))
         return None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
         for si in range(max_new):
             lg = self.last_logits(ids[-140:])
-            for bad_tok in ["[TOPIC_WORD]", "[GAME_NAME]", "[GAME_DESC]", "[DATE_ANS]", "[MEM_QUOTE]", "[MOOD_W]", "[AGE]"]:
-                if bad_tok in self.stoi and bad_tok not in prompt and not any(k in prompt for k in ["свободный", "игра", "дата", "[MEM_", "[RECALL_", "веткауточни", "[AGE]"]):
+            for bad_tok in ["[TOPIC_NAME]", "[TOPIC_TEXT]", "[TOPIC_WORD]", "[GAME_NAME]", "[GAME_DESC]", "[DATE_ANS]", "[MEM_QUOTE]", "[MOOD_W]", "[AGE]"]:
+                if bad_tok in self.stoi and bad_tok not in prompt and not any(k in prompt for k in ["тема", "свободный", "игра", "дата", "[MEM_", "[RECALL_", "веткауточни", "[AGE]"]):
                     lg[self.stoi[bad_tok]] = -1e9
             for bad_tok in ["[GAME_NAME]", "[GAME_DESC]", "[MEM_QUOTE]", "[MOOD_W]", "[AGE]"]:
                 if bad_tok in self.stoi and bad_tok not in prompt and not any(k in prompt for k in ["игра", "[MEM_", "[RECALL_", "веткауточни", "[AGE]"]):
@@ -252,10 +261,20 @@ class ZincChat(Net):
         self.smile_streak = self.smile_streak + 1 if ("))" in raw_q or ":)" in raw_q) else max(0, self.smile_streak - 1)
         text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
         low = text.lower().strip("!?., ")
+        if getattr(self, "last_wiki_topic", None) and low in ("да","давай","еще","ещё","подробнее","а что еще","а что ещё","продолжай","расскажи еще","расскажи ещё"):
+            mr = self.fetch_wiki(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
+            if mr:
+                tn, tb = mr; _, a = self.run_gen(f"User: {self.to_syllables('темаеще')}\nZinc:", True)
+                return a.replace("[TOPICNAME]", tn).replace("[TOPIC_NAME]", tn).replace("[TOPICTEXT]", tb).replace("[TOPIC_TEXT]", tb)
         if low == "заболел": text = "я заболел"
         elif low == "поссорился": text = "поссорился с другом"
         elif low == "проиграл": text = "проиграл в игре"
         low = text.lower().strip("!?., ")
+        if getattr(self, "last_wiki_topic", None) and low in ("да","давай","еще","ещё","подробнее","а что еще","а что ещё","продолжай","расскажи еще","расскажи ещё"):
+            mr = self.fetch_wiki(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
+            if mr:
+                tn, tb = mr; _, a = self.run_gen(f"User: {self.to_syllables('темаеще')}\nZinc:", True)
+                return a.replace("[TOPICNAME]", tn).replace("[TOPIC_NAME]", tn).replace("[TOPICTEXT]", tb).replace("[TOPIC_TEXT]", tb)
         m_dt = re.search(r'(?:когда\s+(?:было|будет)|сколько\s+дней\s+(?:назад|до))\s+(\d{1,2})\s+(январ[яь]|феврал[яь]|март[а]?|апрел[яь]|ма[яй]|июн[яь]|июл[яь]|август[а]?|сентябр[яь]|октябр[яь]|ноябр[яь]|декабр[яь])(?:\s+(\d{4}))?', low)
         if m_dt:
             import datetime
@@ -334,7 +353,12 @@ class ZincChat(Net):
                     self.memory["name"] = m.group(1)[0].upper() + m.group(1)[1:]; text = text[:m.start(1)] + "ххххх" + text[m.end(1):]; break
             else:
                 if self.memory["name"]: text = re.sub(rf'\b{re.escape(self.memory["name"])}\b', "ххххх", text, flags=re.I)
-        low = text.lower().strip("!?., "); mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
+        low = text.lower().strip("!?., ")
+        if getattr(self, "last_wiki_topic", None) and low in ("да","давай","еще","ещё","подробнее","а что еще","а что ещё","продолжай","расскажи еще","расскажи ещё"):
+            mr = self.fetch_wiki(text, more_mode=True, prev_topic=self.last_wiki_topic); self.last_wiki_topic = None
+            if mr:
+                tn, tb = mr; _, a = self.run_gen(f"User: {self.to_syllables('темаеще')}\nZinc:", True)
+                return a.replace("[TOPICNAME]", tn).replace("[TOPIC_NAME]", tn).replace("[TOPICTEXT]", tb).replace("[TOPIC_TEXT]", tb); mm = re.search(r'(\d+)\s*([+-])\s*(\d+)', text)
         if mm: self.last_raw_expr = f"{mm.group(1)}{mm.group(2)}{mm.group(3)}"
         is_logic = any(w in low for w in ["было", "первый", "второй", "третий", "сколько", "отдал", "сравни", "таблиц", "что больше"]) or bool(mm)
         known_q = any(k in low for k in ["привет","здравствуй","как дела","кто тебя","кто ты","сломаешься","смысл жизни","любишь есть","друзья","шутку","скучно","столица","где находится","марс","планета","сатурн","черная дыра","чёрная дыра","луны","факт","python","питон","переменная","нейросеть","загадк","города","переведи","по английски","по-английски","помнишь","обо мне","плохо","устал","оценку","поссорился","заболел","проиграл","легче","лампочка","время","книга","яма","рим","дублин","краков","варшава"])
@@ -355,12 +379,15 @@ class ZincChat(Net):
             self.awaiting_clarify = False; prompt, is_st = f"User: {self.to_syllables(low)} {'[ПОСЛЕ_ВОПРОСА]' if self.asked_mood else '[БЕЗ_ВОПРОСА]'}\nZinc:", True
         if not is_logic and not foll and not known_q and re.match(r'^(загугли|найди|поищи|объясни|расскажи про|что такое|кто такой|кто такая|почему|зачем|как работает|когда появился)', low) and "ты" not in low:
             wf = self.fetch_wiki(text)
-            if wf: return wf
+            if wf:
+                tn, tb = wf; self.last_wiki_topic = tn
+                _, a = self.run_gen(f"User: {self.to_syllables('темаинфо')}\nZinc:", True)
+                return a.replace("[TOPICNAME]", tn).replace("[TOPIC_NAME]", tn).replace("[TOPICTEXT]", tb).replace("[TOPIC_TEXT]", tb)
             return "Не удалось найти определение по этому запросу — попробуй задать вопрос другими словами!"
         else:
             q_s, self.awaiting_clarify = self.syll_safe(text), False
             words_det = [w for w in re.findall(r'[а-яА-ЯёЁ]{4,}', text) if w.lower() not in ["сегодня","вчера","очень","просто","потому","когда","потом","меня","тебя","один","было","были"]]
-            if not is_logic and not foll and not known_q and len(words_det) >= 2 and "играю в" not in low and "когда было" not in low:
+            if not is_logic and not foll and not known_q and len(words_det) >= 2 and "играю в" not in low and "шахмат" not in low and "ютуб" not in low and "когда было" not in low:
                 topic_w = " ".join(words_det[-2:])
                 _, ans = self.run_gen(f"User: {self.to_syllables('свободныйподхват')}\nZinc:", True)
                 return ans.replace("[TOPICWORD]", topic_w).replace("[TOPIC_WORD]", topic_w)

@@ -324,7 +324,7 @@ var busy = false, editingId = null, pendingHistory = [], imageMode = false;
 var MODELS_UI = [
   { id: "ferrumein14", name: "Ferrumein 0.2.9" },
   { id: "cobalt",      name: "Cobalt 0.1.4.0" },
-  { id: "zinc",        name: "Zinc 0.5.32" },
+  { id: "zinc",        name: "Zinc 0.5.33" },
   { name: "Silver",   soon: true },
   { name: "Tungsten", soon: true }
 ];
@@ -737,5 +737,41 @@ fetch(apiUrl + "/models").then(function (r) { return r.json(); }).then(function 
 
 renderAll();
 </script>
+
+<style>
+.tg-code-wrap{background:rgba(128,128,128,0.16);border:1px solid rgba(128,128,128,0.28);border-radius:10px;margin:8px 0;overflow:hidden;font-family:monospace}
+.tg-code-head{display:flex;justify-content:flex-start;align-items:center;gap:8px;padding:5px 10px;background:rgba(128,128,128,0.12);border-bottom:1px solid rgba(128,128,128,0.2);font-size:12px}
+.tg-copy-btn{background:rgba(255,255,255,0.12);border:1px solid rgba(128,128,128,0.35);color:inherit;border-radius:6px;padding:2px 8px;cursor:pointer;font-size:11px}
+.tg-copy-btn:hover{background:rgba(255,255,255,0.22)}
+.tg-code-pre{margin:0;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.45;white-space:pre}
+</style>
+<script>
+function fmtZincCode(txt){
+  if(!txt || !txt.includes("\n")) return null;
+  const lines = txt.split("\n");
+  const idx = lines.findIndex(l => /^(for |import |name =|a =|games =|def |print\()/.test(l.trim()));
+  if(idx === -1) return null;
+  const head = lines.slice(0, idx).join("\n");
+  const code = lines.slice(idx).join("\n");
+  const id = "c_" + Math.random().toString(36).slice(2,8);
+  return {head, code, id};
+}
+function copyTgCode(id, btn){
+  const el = document.getElementById(id);
+  if(el){ navigator.clipboard.writeText(el.innerText); btn.innerText = "Скопировано ✓"; setTimeout(()=>btn.innerText="Копировать", 1500); }
+}
+setInterval(()=>{
+  document.querySelectorAll(".msg-bot, .bot-msg, .message.bot, [data-role='bot']").forEach(el=>{
+    if(el.dataset.codeFmt) return;
+    const raw = el.innerText || "";
+    const parsed = fmtZincCode(raw);
+    if(parsed){
+      el.dataset.codeFmt = "1";
+      el.innerHTML = `<div style="white-space:pre-wrap">${parsed.head}</div><div class="tg-code-wrap"><div class="tg-code-head"><button class="tg-copy-btn" onclick="copyTgCode('${parsed.id}', this)">Копировать</button><span style="opacity:0.7">python</span></div><pre class="tg-code-pre" id="${parsed.id}">${parsed.code.replace(/</g,"&lt;")}</pre></div>`;
+    }
+  });
+}, 400);
+</script>
+
 </body>
 </html>
