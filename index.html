@@ -774,49 +774,60 @@ setInterval(()=>{
 </script>
 
 
+
+<style>
+.eurix-kb-pill{display:inline-flex;align-items:center;gap:6px;background:rgba(59,130,246,0.18);border:1px solid rgba(59,130,246,0.55);color:#60a5fa;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:500;margin:0 6px 6px 0;cursor:pointer;user-select:none}
+.eurix-kb-pill span{opacity:0.8;font-weight:700;margin-left:2px}
+</style>
 <script>
 window.addEventListener("DOMContentLoaded", () => {
   const imgBtn = Array.from(document.querySelectorAll("button, div, span")).find(el => el.children.length === 0 && /сгенерировать изображение/i.test(el.textContent));
-  if (imgBtn && imgBtn.parentElement && !document.getElementById("kb-mode-btn")) {
-    const kbBtn = imgBtn.cloneNode(true);
-    kbBtn.id = "kb-mode-btn";
-    kbBtn.textContent = "Поиск в базе данных";
-    kbBtn.style.marginLeft = "8px";
-    imgBtn.parentElement.insertBefore(kbBtn, imgBtn.nextSibling);
+  if (!imgBtn || !imgBtn.parentElement) return;
 
-    window._eurixKbActive = false;
-    const syncTags = () => {
-      kbBtn.style.opacity = window._eurixKbActive ? "1" : "0.75";
-      kbBtn.style.outline = window._eurixKbActive ? "2px solid #60a5fa" : "none";
-    };
-    kbBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      window._eurixKbActive = !window._eurixKbActive;
-      // Если включили поиск в базе — выключаем тег генерации изображения (только 1 тег!)
-      if (window._eurixKbActive && (imgBtn.classList.contains("active") || imgBtn.getAttribute("aria-pressed") === "true")) {
-        imgBtn.click();
-        window._eurixKbActive = true;
-      }
-      syncTags();
-    });
-    imgBtn.addEventListener("click", () => {
-      if (window._eurixKbActive) { window._eurixKbActive = false; syncTags(); }
-    });
+  const kbBtn = imgBtn.cloneNode(true);
+  kbBtn.id = "kb-mode-btn";
+  kbBtn.textContent = "Поиск в базе данных";
+  imgBtn.parentElement.insertBefore(kbBtn, imgBtn.nextSibling);
 
-    const origFetch = window.fetch;
-    window.fetch = async function(url, opts) {
-      if (typeof url === "string" && url.includes("/ask") && opts && opts.body && window._eurixKbActive) {
-        try {
-          const b = JSON.parse(opts.body);
-          b.mode = "kb";
-          opts.body = JSON.stringify(b);
-        } catch(e) {}
-      }
-      return origFetch.apply(this, arguments);
-    };
-  }
+  // Контейнер для второй строчки чуть выше поля ввода (где появляется синий закруглённый тег)
+  const pillRow = document.createElement("div");
+  pillRow.id = "eurix-kb-pill-row";
+  pillRow.style.display = "none";
+  const inputBox = document.querySelector("textarea, input[type='text']");
+  const anchor = inputBox ? (inputBox.closest("form") || inputBox.parentElement) : imgBtn.parentElement;
+  anchor.parentElement.insertBefore(pillRow, anchor);
+
+  window._eurixKbActive = false;
+  const setKb = (val) => {
+    window._eurixKbActive = val;
+    if (val) {
+      // Снимаем тег генерации изображения, чтобы стоял только 1 тег!
+      const imgPill = Array.from(document.querySelectorAll("div, span, button")).find(el => el !== pillRow && el.children.length <= 1 && /генерация изображений/i.test(el.textContent) && el.offsetParent !== null);
+      if (imgPill) imgPill.click();
+      pillRow.style.display = "block";
+      pillRow.innerHTML = `<div class="eurix-kb-pill" title="Нажмите, чтобы убрать тег">Поиск в базе данных <span>✕</span></div>`;
+      pillRow.firstChild.onclick = () => setKb(false);
+    } else {
+      pillRow.style.display = "none";
+      pillRow.innerHTML = "";
+    }
+  };
+
+  kbBtn.addEventListener("click", (e) => { e.stopPropagation(); setKb(!window._eurixKbActive); });
+  imgBtn.addEventListener("click", () => { if (window._eurixKbActive) setKb(false); });
+
+  const origFetch = window.fetch;
+  window.fetch = async function(url, opts) {
+    if (typeof url === "string" && url.includes("/ask") && opts && opts.body && window._eurixKbActive) {
+      try {
+        const b = JSON.parse(opts.body);
+        b.mode = "kb";
+        opts.body = JSON.stringify(b);
+      } catch(e) {}
+    }
+    return origFetch.apply(this, arguments);
+  };
 });
 </script>
 
-</body>
-</html>
+</body></html>
