@@ -243,6 +243,7 @@ class ZincChat(Net):
         self.heart_streak = self.heart_streak + 1 if "<3" in raw_q else max(0, self.heart_streak - 1)
         self.smile_streak = self.smile_streak + 1 if ("))" in raw_q or ":)" in raw_q) else max(0, self.smile_streak - 1)
         text = re.sub(r'(<3+|:\)+|\)+)', '', raw_q).strip()
+        low = text.lower().strip("!?., ")
         if low == "заболел": text = "я заболел"
         elif low == "поссорился": text = "поссорился с другом"
         elif low == "проиграл": text = "проиграл в игре"
