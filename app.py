@@ -206,8 +206,13 @@ class ZincChat(Net):
     def fetch_wiki(query):
         import urllib.request, urllib.parse, json, ssl
         ctx = ssl._create_unverified_context()
-        term = re.sub(r'^(загугли|найди|поищи|объясни|расскажи)?\s*(что такое|кто такой|кто такая|про|почему|зачем|как работает)?\s*', '', query.strip("?!. "), flags=re.I).strip()
-        if not term: return None
+        q = re.sub(r'[?!.,«»"()]', ' ', query.lower()).strip()
+        stop = {"загугли","найди","поищи","объясни","расскажи","поведай","про","о","об","что","такое","кто","такой","такая","такие","почему","зачем","отчего","как","работает","устроен","устроена","когда","появился","появилась","бывает","зелёная","зеленая","красный","синее","это"}
+        words = [w for w in q.split() if w not in stop and len(w) > 1]
+        if not words: return None
+        # Убираем падежные окончания у длинных русских слов для точного попадания в заголовки Wikidata
+        clean_words = [re.sub(r'(ов|ев|ами|ями|ах|ях|ому|ему|ым|им|ой|ей|ую|юю|ые|ие|ого|его)$', '', w) if len(w) > 5 else w for w in words]
+        term = " ".join(clean_words)
         headers = {"User-Agent": "EurixEducationalAI/1.0 (https://onrender.com; contact@eurix.org)"}
         parts = []
         # 1. Wikidata API (CC0 Public Domain)
