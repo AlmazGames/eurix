@@ -340,7 +340,7 @@ class ZincChat(Net):
         elif wiki_fact: prompt, is_st = "User: [WIKI]\nZinc:", True
         elif self.awaiting_clarify and low in good_w: prompt, is_st, self.awaiting_clarify = f"User: {self.to_syllables('веткахорошо')}\nZinc:", True, False
         elif self.awaiting_clarify and low in bad_w: prompt, is_st, self.awaiting_clarify = f"User: {self.to_syllables('веткаплохо')}\nZinc:", True, False
-        elif self.asked_mood and low not in (good_w + bad_w + ["привет", "здравствуй", "приветик", "хай", "ку", "здарова", "салют"]) and not is_logic and not wiki_fact and len(low.split()) <= 2:
+        elif self.asked_mood and low not in (good_w + bad_w + ["привет", "здравствуй", "приветик", "хай", "ку", "здарова", "салют"]) and not is_logic and not wiki_fact and len(low.split()) <= 2 and not self.is_gibberish(text):
             self.custom_word, self.awaiting_clarify = low, True
             prompt, is_st = f"User: {self.to_syllables('веткауточни')}\nZinc:", True
         elif low in (good_w + bad_w):
@@ -350,7 +350,7 @@ class ZincChat(Net):
             words_det = [w for w in re.findall(r'[а-яА-ЯёЁ]{4,}', text) if w.lower() not in ["сегодня","вчера","очень","просто","потому","когда","потом","меня","тебя","один","было","были"]]
             if not is_logic and not foll and not known_q and len(words_det) >= 2 and "играю в" not in low and "когда было" not in low:
                 topic_w = " ".join(words_det[-2:])
-                _, ans = self.run_gen(f"User: {self.to_syllables('свободныйподхват')}\nZinc:", False)
+                _, ans = self.run_gen(f"User: {self.to_syllables('свободныйподхват')}\nZinc:", True)
                 return ans.replace("[TOPICWORD]", topic_w).replace("[TOPIC_WORD]", topic_w)
             prompt, is_st = (f"{self.last_dialog_turn}\nUser: {q_s}\nZinc:" if foll else f"User: {q_s}\nZinc:"), (is_logic or foll)
         raw, pretty = self.run_gen(prompt, is_st, temp, max_new)
