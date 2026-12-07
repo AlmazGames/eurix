@@ -413,7 +413,7 @@ class ZincChat(Net):
         else:
             q_s, self.awaiting_clarify = self.syll_safe(text), False
             words_det = [w for w in re.findall(r'[а-яА-ЯёЁ]{4,}', text) if w.lower() not in ["сегодня","вчера","очень","просто","потому","когда","потом","меня","тебя","один","было","были"]]
-            if not is_logic and not foll and not known_q and len(words_det) >= 2 and "играю в" not in low and "шахмат" not in low and "ютуб" not in low and "когда было" not in low:
+            if not is_logic and not foll and not known_q and len(words_det) >= 2 and "играю в" not in low and not any(w in low for w in ["сделай","создай","игр","симулятор"]) and "шахмат" not in low and "ютуб" not in low and "когда было" not in low:
                 topic_w = " ".join(words_det[-2:])
                 _, ans = self.run_gen(f"User: {self.to_syllables('свободныйподхват')}\nZinc:", True)
                 return ans.replace("[TOPICWORD]", topic_w).replace("[TOPIC_WORD]", topic_w)
