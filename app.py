@@ -166,10 +166,11 @@ class ZincCoderNet(Net):
     def __init__(self, allw):
         super().__init__(allw, "coder.", n_layer=4, n_head=4, act="relu")
     def generate_game(self, tag):
-        ids = self.encode(tag + "\n")
+        ids = self.encode(tag + chr(10))
         out = ""
+        cache = self.new_cache()
         for _ in range(740):
-            lg = self.last_logits(ids[-self.block:])
+            lg = self.next_logits(ids, cache, self.block)
             probs = softmax(lg / 0.85)
             if float(probs.max()) < 0.42:
                 ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum()
