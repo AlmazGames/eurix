@@ -214,7 +214,7 @@ class ZincChat(Net):
         if more_mode and prev_topic and prev_topic.lower() in cls._KB_CACHE:
             t, d = cls._KB_CACHE[prev_topic.lower()]
             d_c = re.sub(r'^(\d+\.\s*)?(м\.|ж\.|ср\.|мн\.)\s*', '', d)
-            rest = d_c[260:].strip()
+            rest = d_c[650:].strip()
             return (t, rest if rest else "по этой теме это все основные сведения из моей энциклопедии!")
         q = re.sub(r'[?!.,«»"()]', ' ', query.lower()).strip()
         stop = {"загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","такие","почему","зачем","как","работает","когда","появился","это"}
