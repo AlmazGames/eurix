@@ -235,7 +235,7 @@ class ZincChat(Net):
         if item:
             t, d = item
             d_c = re.sub(r'^(\d+\.\s*)?(м\.|ж\.|ср\.|мн\.)\s*', '', d)
-            return (t, d_c[:650].rsplit(" ", 1)[0] + ("..." if len(d_c) > 650 else ""))
+            return (t, d_c)
         return None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
         ids = self.encode(prompt)[-140:]; out = []
