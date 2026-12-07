@@ -161,6 +161,31 @@ class CobaltChat(Net):
         return out.replace("<END>", "").split("\nQ:")[0].replace("\\n", "\n").strip()
 
 
+
+class ZincCoderNet(Net):
+    def __init__(self, allw):
+        super().__init__(allw, "coder.", n_layer=4, n_head=4, act="relu")
+    def generate_game(self, tag):
+        ids = self.encode(tag + "\n")
+        out = ""
+        cache = self.new_cache()
+        for _ in range(740):
+            lg = self.next_logits(ids, cache, self.block)
+            probs = softmax(lg / 0.85)
+            if float(probs.max()) < 0.48:
+                ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum()
+                nxt = int(np.random.choice(ti, p=tp))
+            else:
+                nxt = int(np.argmax(lg))
+            ids.append(nxt)
+            ch = self.chars[nxt]
+            if ch == "<EOS>": break
+            out += ch
+        return out.replace("<EOS>", "").strip()
+
+ZINC_CODER = None
+
+
 class ZincChat(Net):
     RUDE_RE = re.compile(r'\b(фигн\w*|херн\w*|нафиг\w*|нахрен\w*|блин\w*|сук\w*|бля\w*|пизд\w*|хуй\w*|еба\w*|дурак\w*|идиот\w*|туп\w*|говно\w*)\b', flags=re.I)
     DISPUTE_RE = re.compile(r'(не верю|неверно|неправильно|думаю будет|будет \d+|ошибаешься|ты не прав)', flags=re.I)
@@ -197,7 +222,7 @@ class ZincChat(Net):
         return re.sub(r'[а-яА-ЯёЁ]+', lambda m: sw(m.group(0)), text)
     def syll_safe(self, text): return "".join(p if p.startswith("[") else self.to_syllables(p) for p in re.split(r'(\[[А-ЯA-Z_:]+\])', text))
     def encode(self, s):
-        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[TOPIC_NAME\]|\[TOPIC_TEXT\]|\[TOPIC_WORD\]|\[DATE_ANS\]|\[GAME_NAME\]|\[GAME_DESC\]|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—:()\[\]\' ]', s)
+        toks = re.findall(r'<EOS>|<PAD>|User:|Zinc:|\[CODER:space\]|\[CODER:clicker\]|\[CODER:race\]|\[CODER:io\]|\[CODER:3d\]|\[TOPIC_NAME\]|\[TOPIC_TEXT\]|\[TOPIC_WORD\]|\[DATE_ANS\]|\[GAME_NAME\]|\[GAME_DESC\]|\[MEM_SAVE\]|\[MEM_LIST\]|\[RECALL_MSG\]|\[MEM_QUOTE\]|\[MOOD_W\]|\[RECHECK\]|\[GIBBERISH\]|\[WIKI\]|\[RUDE\]|\[AGE\]|\[БЕЗ_ВОПРОСА\]|\[ПОСЛЕ_ВОПРОСА\]|\[CALC_LAST\]|\[REV:|\[CALC:|\]|<33|<3|:\)|\)\)\)|\)\)|[а-яА-ЯёЁa-zA-Z]+|[0-9]|[<>|+=.,!?\n\-—:()\[\]\' ]', s)
         return [self.stoi[t] for t in toks if t in self.stoi]
     @staticmethod
     def is_gibberish(t):
@@ -414,6 +439,10 @@ class ZincChat(Net):
             if self.smile_streak == 0 and self.heart_streak == 0: pretty = pretty.replace(" :)", ".").replace(":)", "")
             elif self.heart_streak >= 1: pretty = (pretty.rstrip(".!") + " <3" if "<3" not in pretty else pretty) + " ❤️"
             elif self.smile_streak >= 2: pretty = (pretty.rstrip(".!") + " ))" if not pretty.endswith("))") else pretty) + " 😊"
+        m_cd = re.search(r'\[CODER:(space|clicker|race|io|3d)\]', pretty)
+        if m_cd and ZINC_CODER is not None:
+            g_html = ZINC_CODER.generate_game(m_cd.group(0))
+            pretty = pretty.replace(m_cd.group(0), f"```html\n{g_html}\n```")
         return re.sub(r"[.,\s]+Не!$", ".", pretty).replace("..", ".")
 
 
@@ -733,6 +762,8 @@ load_model("ferrumein14", "eurix_weights.pkl", "chat.", Chat, "math.", "mem.")
 load_model("cobalt", "cobalt_weights.pkl", "cobalt.", CobaltChat, act="relu")
 # Zinc (старшая модель 256x6 с таблицами, размышлением в столбик и калькулятором)
 load_model("zinc", "zinc_weights.pkl", "zinc.", ZincChat, act="relu")
+_zw = load_pkl("zinc_weights.pkl")
+if _zw and "coder.chars" in _zw: ZINC_CODER = ZincCoderNet(_zw)
 
 
 gp = os.path.join(HERE, "eurix_gen_weights.pkl")

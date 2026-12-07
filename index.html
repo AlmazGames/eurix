@@ -333,7 +333,7 @@ var busy = false, editingId = null, pendingHistory = [], imageMode = false, kbMo
 var MODELS_UI = [
   { id: "ferrumein14", name: "Ferrumein 0.2.9" },
   { id: "cobalt",      name: "Cobalt 0.1.4.0" },
-  { id: "zinc",        name: "Zinc 0.5.33" },
+  { id: "zinc",        name: "Zinc 0.5.35 Multi-Agent" },
   { name: "Silver",   soon: true },
   { name: "Tungsten", soon: true }
 ];
@@ -818,5 +818,28 @@ renderAll();
 
 
 
+
+
+<script>
+function runZincHtmlGame(btn){
+  const wrap = btn.closest(".tg-code-wrap") || btn.parentElement.parentElement;
+  const pre = wrap ? wrap.querySelector("pre, code") : null;
+  if(!pre) return;
+  const w = window.open("", "_blank", "width=420,height=480");
+  w.document.open(); w.document.write(pre.innerText); w.document.close();
+}
+setInterval(()=>{
+  document.querySelectorAll("pre, code").forEach(el=>{
+    if(el.dataset.playAdded || !el.innerText.includes("<!DOCTYPE html>")) return;
+    el.dataset.playAdded = "1";
+    const bar = el.parentElement.querySelector(".tg-code-head") || el.parentElement;
+    const btn = document.createElement("button");
+    btn.textContent = "Запустить игру ▶";
+    btn.style.cssText = "background:#22c55e;color:#fff;border:0;border-radius:6px;padding:3px 10px;margin-left:8px;cursor:pointer;font-size:11px;font-weight:600";
+    btn.onclick = () => runZincHtmlGame(btn);
+    bar.insertBefore(btn, bar.firstChild);
+  });
+}, 500);
+</script>
 
 </body></html>
