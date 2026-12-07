@@ -61,7 +61,7 @@ class Net:
     def lin(self, x, name):
         return x @ self.w[name + ".weight"].T + self.w[name + ".bias"]
 
-    def last_logits(self, ids):
+    def step_logits(self, tok, pos, cache):
         T = len(ids)
         x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]
         C = x.shape[1]
@@ -133,7 +133,7 @@ class Chat(Net):
 
     def reply(self, question, temp=0.3, max_new=400):
         ids = self.encode("Q: " + self.norm(question) + "\nA:")
-        out = ""
+        out = ""; cache = self.new_cache()
         cache = self.new_cache()
         for _ in range(max_new):
             p = softmax(self.next_logits(ids, cache, self.block) / temp)
@@ -150,7 +150,7 @@ class CobaltChat(Net):
     """Cobalt: запрос как есть (регистр и знаки), жадная генерация, стоп на <END>."""
     def reply(self, question, temp=0.3, max_new=300):
         ids = self.encode("Q: " + question.strip() + "\nA:")
-        out = ""
+        out = ""; cache = self.new_cache()
         cache = self.new_cache()
         for _ in range(max_new):
             nxt = int(np.argmax(self.next_logits(ids, cache, self.block)))
@@ -178,7 +178,7 @@ class ZincCoderNet(Net):
             x = self.ln(x[None, :] + self.lin(self.act(self.lin(x[None, :], p + ".ff.0")), p + ".ff.2"), p + ".ln2")[0]
         return self.lin(self.ln(x[None, :], "ln"), "head")[0]
     def generate_game(self, tag):
-        ids = self.encode(tag + chr(10)); out = ""; cache = self.new_cache()
+        ids = self.encode(tag + chr(10)); out = ""; cache = self.new_cache(); cache = self.new_cache()
         for _ in range(740):
             lg = self.next_logits(ids, cache, self.block); probs = softmax(lg / 0.85)
             if float(probs.max()) < 0.28:
@@ -454,7 +454,7 @@ class ZincChat(Net):
 class MathNet(Net):
     def gen(self, prompt, n):
         ids = self.encode(prompt)
-        out = ""
+        out = ""; cache = self.new_cache()
         cache = self.new_cache()
         for _ in range(n):
             nxt = int(np.argmax(self.next_logits(ids, cache, 32)))
@@ -480,7 +480,7 @@ class MathNet(Net):
 class MemNet(Net):
     def greedy(self, prompt, n=70):
         ids = self.encode(prompt)
-        out = ""
+        out = ""; cache = self.new_cache()
         cache = self.new_cache()
         for _ in range(n):
             nxt = int(np.argmax(self.next_logits(ids, cache, self.block)))
