@@ -508,7 +508,7 @@ class ImageGen:
         return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
-GEN_TRIGGERS = ("сгенер", "нарису", "нарисов", "создай", "сделай", "покажи", "generate", "draw")
+GEN_TRIGGERS = ("сгенер", "нарису", "нарисов", "generate", "draw")
 GEN_FUZZY_TRIG = ("сгенерируй", "нарисуй", "generate")
 # дополнительные слова и формы к названиям классов из весов
 GEN_EXTRA = {
