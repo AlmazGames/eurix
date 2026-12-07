@@ -165,26 +165,46 @@ class CobaltChat(Net):
 class ZincCoderNet(Net):
     def __init__(self, allw):
         super().__init__(allw, "coder.", n_layer=4, n_head=4, act="relu")
+
+    def last_logits(self, ids):
+        T = len(ids)
+        x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]
+        C = x.shape[1]
+        hs = C // self.n_head
+        mask = np.triu(np.ones((T, T)), 1).astype(bool)
+        for i in range(self.n_layer):
+            p = f"blocks.{i}"
+            qkv = self.lin(x, p + ".attn.qkv")
+            q, k, v = [qkv[:, j*C:(j+1)*C].reshape(T, self.n_head, hs).transpose(1, 0, 2) for j in range(3)]
+            s = (q @ k.transpose(0, 2, 1)) / np.sqrt(hs)
+            s[:, mask] = -1e9
+            o = (softmax(s) @ v).transpose(1, 0, 2).reshape(T, C)
+            x = self.ln(x + self.lin(o, p + ".attn.proj"), p + ".ln1")
+            x = self.ln(x + self.lin(self.act(self.lin(x, p + ".ff.0")), p + ".ff.2"), p + ".ln2")
+        return self.lin(self.ln(x[-1:], "ln"), "head")[0]
+
     def generate_game(self, tag):
-        ids = self.encode(tag + chr(10))
+        ids = self.encode(tag + "\n")
         out = ""
-        cache = self.new_cache()
         for _ in range(740):
-            lg = self.next_logits(ids, cache, self.block)
+            lg = self.last_logits(ids[-self.block:])
             probs = softmax(lg / 0.85)
             if float(probs.max()) < 0.42:
-                ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum()
+                ti = np.argsort(probs)[-3:]
+                tp = probs[ti] / probs[ti].sum()
                 nxt = int(np.random.choice(ti, p=tp))
             else:
                 nxt = int(np.argmax(lg))
             ids.append(nxt)
             ch = self.chars[nxt]
-            if ch == "<EOS>": break
+            if ch == "<EOS>":
+                break
             out += ch
         return out.replace("<EOS>", "").strip()
 
-ZINC_CODER = None
 
+
+ZINC_CODER = None
 
 class ZincChat(Net):
     RUDE_RE = re.compile(r'\b(фигн\w*|херн\w*|нафиг\w*|нахрен\w*|блин\w*|сук\w*|бля\w*|пизд\w*|хуй\w*|еба\w*|дурак\w*|идиот\w*|туп\w*|говно\w*)\b', flags=re.I)
