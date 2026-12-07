@@ -208,8 +208,8 @@ class ZincChat(Net):
         import gzip, json, os, difflib
         if cls._KB_CACHE is None:
             cls._KB_CACHE = {}
-            if os.path.exists("eurix_kb.json.gz"):
-                with gzip.open("eurix_kb.json.gz", "rt", encoding="utf-8") as f: cls._KB_CACHE = json.load(f)
+            if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "eurix_kb.json.gz")):
+                with gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "eurix_kb.json.gz"), "rt", encoding="utf-8") as f: cls._KB_CACHE = json.load(f)
             cls._KB_CACHE.update({"ютуб":("YouTube (Ютуб)","крупнейший в мире видеохостинг, где пользователи смотрят, загружают и комментируют видеоролики и стримы."),"шахматы":("Шахматы","настольная логическая игра для двух игроков на 64-клеточной доске, развивающая стратегию и тактику."),"смартфон":("Смартфон","мобильный телефон с операционной системой, сенсорным экраном и выходом в интернет.")})
         if more_mode and prev_topic and prev_topic.lower() in cls._KB_CACHE:
             t, d = cls._KB_CACHE[prev_topic.lower()]
@@ -770,7 +770,18 @@ def parse_math(text):
     return int(m.group(1)), m.group(2), int(m.group(3))
 
 
+def kb_answer(text):
+    """Режим 'Поиск в базе данных': ищем по eurix_kb.json.gz, без нейросети."""
+    r = ZincChat.search_kb_55k(text)
+    if r is None:
+        return {"pre": "Ищу в базе...", "text": "В базе ничего не нашёл. Попробуй другое слово, например: шахматы, ютуб, смартфон."}
+    title, desc = r
+    return {"pre": "Ищу в базе...", "text": title + " — " + desc}
+
+
 def answer(text, model_name, history=None, mode=None, name=None):
+    if mode == "kb":
+        return kb_answer(text)
     g = gen_answer(text, force=(mode == "image"))
     if g is not None:
         return g
@@ -831,18 +842,3 @@ def ask():
     hist = [str(x)[:200] for x in hist[-30:]]
     return jsonify(answer(text, data.get("model", DEFAULT_MODEL), hist, data.get("mode"),
                             str(data.get("name", ""))[:40]))
-
-
-@app.post("/api/chat_stream")
-async def chat_stream(req: Request):
-    data = await req.json()
-    q = data.get("message", "")
-    m_id = data.get("model", "zinc")
-    def gen():
-        import json, time
-        ans = models[m_id].reply(q) if m_id in models else "Модель не найдена"
-        for ch in ans:
-            yield f"data: {json.dumps({'chunk': ch}, ensure_ascii=False)}\n\n"
-            time.sleep(0.012)
-        yield "data: [DONE]\n\n"
-    return StreamingResponse(gen(), media_type="text/event-stream")
