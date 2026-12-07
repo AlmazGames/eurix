@@ -168,11 +168,10 @@ class ZincCoderNet(Net):
     def generate_game(self, tag):
         ids = self.encode(tag + "\n")
         out = ""
-        cache = self.new_cache()
         for _ in range(740):
-            lg = self.next_logits(ids, cache, self.block)
+            lg = self.last_logits(ids[-self.block:])
             probs = softmax(lg / 0.85)
-            if float(probs.max()) < 0.48:
+            if float(probs.max()) < 0.42:
                 ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum()
                 nxt = int(np.random.choice(ti, p=tp))
             else:
