@@ -165,44 +165,29 @@ class CobaltChat(Net):
 class ZincCoderNet(Net):
     def __init__(self, allw):
         super().__init__(allw, "coder.", n_layer=4, n_head=4, act="relu")
-
-    def last_logits(self, ids):
-        T = len(ids)
-        x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]
-        C = x.shape[1]
-        hs = C // self.n_head
-        mask = np.triu(np.ones((T, T)), 1).astype(bool)
+    def step_logits(self, tok, pos, cache):
+        x = self.w["tok.weight"][tok] + self.w["pos.weight"][pos]; C = x.shape[0]; hs = C // self.n_head
         for i in range(self.n_layer):
-            p = f"blocks.{i}"
-            qkv = self.lin(x, p + ".attn.qkv")
-            q, k, v = [qkv[:, j*C:(j+1)*C].reshape(T, self.n_head, hs).transpose(1, 0, 2) for j in range(3)]
-            s = (q @ k.transpose(0, 2, 1)) / np.sqrt(hs)
-            s[:, mask] = -1e9
-            o = (softmax(s) @ v).transpose(1, 0, 2).reshape(T, C)
-            x = self.ln(x + self.lin(o, p + ".attn.proj"), p + ".ln1")
-            x = self.ln(x + self.lin(self.act(self.lin(x, p + ".ff.0")), p + ".ff.2"), p + ".ln2")
-        return self.lin(self.ln(x[-1:], "ln"), "head")[0]
-
+            p = f"blocks.{i}"; qkv = self.lin(x[None, :], p + ".attn.qkv")[0]
+            q, kn, vn = qkv[:C].reshape(self.n_head, hs), qkv[C:2*C].reshape(self.n_head, 1, hs), qkv[2*C:].reshape(self.n_head, 1, hs)
+            cache[i][0] = kn if cache[i][0] is None else np.concatenate([cache[i][0], kn], axis=1)
+            cache[i][1] = vn if cache[i][1] is None else np.concatenate([cache[i][1], vn], axis=1)
+            K, V = cache[i]; a = softmax((K @ q[:, :, None])[:, :, 0] / np.sqrt(hs))
+            o = (a[:, None, :] @ V)[:, 0, :].reshape(C)
+            x = self.ln(x[None, :] + self.lin(o[None, :], p + ".attn.proj"), p + ".ln1")[0]
+            x = self.ln(x[None, :] + self.lin(self.act(self.lin(x[None, :], p + ".ff.0")), p + ".ff.2"), p + ".ln2")[0]
+        return self.lin(self.ln(x[None, :], "ln"), "head")[0]
     def generate_game(self, tag):
-        ids = self.encode(tag + "\n")
-        out = ""
+        ids = self.encode(tag + chr(10)); out = ""; cache = self.new_cache()
         for _ in range(740):
-            lg = self.last_logits(ids[-self.block:])
-            probs = softmax(lg / 0.85)
-            if float(probs.max()) < 0.42:
-                ti = np.argsort(probs)[-3:]
-                tp = probs[ti] / probs[ti].sum()
-                nxt = int(np.random.choice(ti, p=tp))
-            else:
-                nxt = int(np.argmax(lg))
-            ids.append(nxt)
-            ch = self.chars[nxt]
-            if ch == "<EOS>":
-                break
+            lg = self.next_logits(ids, cache, self.block); probs = softmax(lg / 0.85)
+            if float(probs.max()) < 0.28:
+                ti = np.argsort(probs)[-3:]; tp = probs[ti] / probs[ti].sum(); nxt = int(np.random.choice(ti, p=tp))
+            else: nxt = int(np.argmax(lg))
+            ids.append(nxt); ch = self.chars[nxt]
+            if ch == "<EOS>": break
             out += ch
         return out.replace("<EOS>", "").strip()
-
-
 
 ZINC_CODER = None
 
