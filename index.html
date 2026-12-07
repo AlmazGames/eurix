@@ -406,12 +406,63 @@ function updDown() { $("down").classList.toggle("visible", chatEl.scrollHeight -
 chatEl.addEventListener("scroll", updDown);
 $("down").addEventListener("click", function () { toBottom(true); });
 
+/* ---------- блоки кода с кнопкой "Копировать" ---------- */
+var COPY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+function copyText(txt, done) {
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta); done();
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+  else fallback();
+}
+function makeCodeBlock(code, lang) {
+  var wrap = document.createElement("div"); wrap.className = "code-wrap";
+  var head = document.createElement("div"); head.className = "code-head";
+  var label = document.createElement("span"); label.textContent = lang || "code";
+  var btn = document.createElement("button"); btn.type = "button"; btn.className = "code-copy";
+  btn.innerHTML = COPY_SVG + "<span>Копировать</span>";
+  btn.addEventListener("click", function () {
+    copyText(code, function () {
+      btn.classList.add("done"); btn.lastChild.textContent = "Скопировано";
+      setTimeout(function () { btn.classList.remove("done"); btn.lastChild.textContent = "Копировать"; }, 1500);
+    });
+  });
+  head.appendChild(label); head.appendChild(btn);
+  var pre = document.createElement("pre"); pre.className = "code-pre";
+  var c = document.createElement("code"); c.textContent = code; pre.appendChild(c);
+  wrap.appendChild(head); wrap.appendChild(pre);
+  return wrap;
+}
+function addText(el, s) { if (s) el.appendChild(document.createTextNode(s)); }
+function renderRich(el, text) {
+  var re = /```([\w+#-]*)[ \t]*\n?([\s\S]*?)(```|$)/g, last = 0, m, found = false;
+  while ((m = re.exec(text)) !== null) {
+    if (m[0] === "") { re.lastIndex++; continue; }
+    found = true;
+    addText(el, text.slice(last, m.index).replace(/\n+$/, ""));
+    el.appendChild(makeCodeBlock(m[2].replace(/\n+$/, ""), m[1]));
+    last = m.index + m[0].length;
+  }
+  if (found) { addText(el, text.slice(last).replace(/^\n+/, "")); return; }
+  /* код без ``` (как отдаёт бот): ищем первую строку, похожую на код */
+  var lines = text.split("\n");
+  var idx = lines.findIndex(function (l) { return /^(for |while |if .*:$|import |from .+ import |def |class |print\(|[a-z_][a-z_0-9]* = )/.test(l.trim()); });
+  if (lines.length > 1 && idx !== -1) {
+    addText(el, lines.slice(0, idx).join("\n").replace(/\n+$/, ""));
+    el.appendChild(makeCodeBlock(lines.slice(idx).join("\n"), "python"));
+  } else el.textContent = text;
+}
+
 function renderMessages() {
   chatEl.innerHTML = "";
   active().messages.forEach(function (m) {
     var el = document.createElement("div");
     el.className = "msg " + m.role + (m.wait ? " wait" : "");
-    el.textContent = m.text;
+    if (m.role === "bot" && !m.wait) renderRich(el, m.text); else el.textContent = m.text;
     if (m.image) {
       var im = document.createElement("img");
       im.className = "gimg"; im.src = m.image; im.alt = "";
@@ -754,39 +805,15 @@ renderAll();
 </script>
 
 <style>
-.tg-code-wrap{background:rgba(128,128,128,0.16);border:1px solid rgba(128,128,128,0.28);border-radius:10px;margin:8px 0;overflow:hidden;font-family:monospace}
-.tg-code-head{display:flex;justify-content:flex-start;align-items:center;gap:8px;padding:5px 10px;background:rgba(128,128,128,0.12);border-bottom:1px solid rgba(128,128,128,0.2);font-size:12px}
-.tg-copy-btn{background:rgba(255,255,255,0.12);border:1px solid rgba(128,128,128,0.35);color:inherit;border-radius:6px;padding:2px 8px;cursor:pointer;font-size:11px}
-.tg-copy-btn:hover{background:rgba(255,255,255,0.22)}
-.tg-code-pre{margin:0;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.45;white-space:pre}
+.code-wrap{background:#0d1117;border:1px solid rgba(255,255,255,0.10);border-radius:12px;margin:10px 0;overflow:hidden;white-space:normal;text-align:left}
+.code-head{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 14px;background:#161b22;border-bottom:1px solid rgba(255,255,255,0.08);font:12px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#8b949e}
+.code-copy{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;color:#c9d1d9;border-radius:8px;padding:6px 10px;cursor:pointer;font:12px/1 inherit;font-family:inherit}
+.code-copy:hover{background:rgba(255,255,255,0.10)}
+.code-copy.done{color:#3fb950}
+.code-pre{margin:0;padding:12px 14px;overflow-x:auto;white-space:pre;color:#e6edf3;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
+.code-pre code{font:inherit;background:none;padding:0}
 </style>
-<script>
-function fmtZincCode(txt){
-  if(!txt || !txt.includes("\n")) return null;
-  const lines = txt.split("\n");
-  const idx = lines.findIndex(l => /^(for |import |name =|a =|games =|def |print\()/.test(l.trim()));
-  if(idx === -1) return null;
-  const head = lines.slice(0, idx).join("\n");
-  const code = lines.slice(idx).join("\n");
-  const id = "c_" + Math.random().toString(36).slice(2,8);
-  return {head, code, id};
-}
-function copyTgCode(id, btn){
-  const el = document.getElementById(id);
-  if(el){ navigator.clipboard.writeText(el.innerText); btn.innerText = "Скопировано ✓"; setTimeout(()=>btn.innerText="Копировать", 1500); }
-}
-setInterval(()=>{
-  document.querySelectorAll(".msg-bot, .bot-msg, .message.bot, [data-role='bot']").forEach(el=>{
-    if(el.dataset.codeFmt) return;
-    const raw = el.innerText || "";
-    const parsed = fmtZincCode(raw);
-    if(parsed){
-      el.dataset.codeFmt = "1";
-      el.innerHTML = `<div style="white-space:pre-wrap">${parsed.head}</div><div class="tg-code-wrap"><div class="tg-code-head"><button class="tg-copy-btn" onclick="copyTgCode('${parsed.id}', this)">Копировать</button><span style="opacity:0.7">python</span></div><pre class="tg-code-pre" id="${parsed.id}">${parsed.code.replace(/</g,"&lt;")}</pre></div>`;
-    }
-  });
-}, 400);
-</script>
+
 
 
 
