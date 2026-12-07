@@ -261,12 +261,21 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>
         <span data-i="genImage">Сгенерировать изображение</span>
       </button>
+      <button class="pm-item" id="pmKb" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+        <span data-i="kbSearch">Поиск в базе данных</span>
+      </button>
     </div>
     <div class="modebar" id="modebar">
-      <span class="bubble">
+      <span class="bubble" id="bubbleImg" style="display:none">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>
         <span data-i="genMode">Генерация изображений</span>
         <button id="modeClose" type="button" aria-label="Выключить"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+      </span>
+      <span class="bubble" id="bubbleKb" style="display:none">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+        <span data-i="kbMode">Поиск в базе данных</span>
+        <button id="kbClose" type="button" aria-label="Выключить"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
       </span>
     </div>
     <form class="composer" id="composer">
@@ -315,7 +324,7 @@ async function tryClientWiki(q) {
 var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1";
 var $ = function (id) { return document.getElementById(id); };
 var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
-var busy = false, editingId = null, pendingHistory = [], imageMode = false;
+var busy = false, editingId = null, pendingHistory = [], imageMode = false, kbMode = false;
 
 /* ---------- СПИСОК МОДЕЛЕЙ: чтобы добавить новую, допиши строку ----------
    id   - ключ на сервере (MODELS в app.py)
@@ -342,13 +351,13 @@ function saveSettings() { store(SKEY, JSON.stringify(settings)); }
 
 var T = {
   ru: { chats: "Чаты", "new": "+ Новый", placeholder: "Спросите что-нибудь...", phImage: "Закат, дождь, домик, треугольник...",
-        genImage: "Сгенерировать изображение", genMode: "Генерация изображений", copy: "Копировать", copied: "Скопировано",
+        genImage: "Сгенерировать изображение", genMode: "Генерация изображений", kbSearch: "Поиск в базе данных", kbMode: "Поиск в базе данных", phKb: "Что найти в базе? Например: шахматы", copy: "Копировать", copied: "Скопировано",
         copyNo: "Не поддерживается", copyFail: "Не удалось", download: "Скачать", settings: "Настройки",
         askName: "Как Eurix должен к вам обращаться?", namePh: "Ваше имя", language: "Язык", theme: "Тема",
         light: "Светлая", dark: "Тёмная", themeTitle: "Цветовая тема", personal: "Персонализация", appearance: "Внешний вид", nameRow: "Имя", notSet: "Не указано", nameHint: "Eurix будет называть вас так в приветствиях и ответах.", soon: "скоро", thinking: "Думаю...", thinkingLong: "Думаю, это может занять до минуты...",
         err: "Не получилось достучаться до модели. Попробуй ещё раз через минуту.", newChat: "Новый чат" },
   en: { chats: "Chats", "new": "+ New", placeholder: "Ask anything...", phImage: "Sunset, rain, house, triangle...",
-        genImage: "Generate image", genMode: "Image generation", copy: "Copy", copied: "Copied",
+        genImage: "Generate image", genMode: "Image generation", kbSearch: "Database search", kbMode: "Database search", phKb: "What to look up? E.g. chess", copy: "Copy", copied: "Copied",
         copyNo: "Not supported", copyFail: "Failed", download: "Download", settings: "Settings",
         askName: "What should Eurix call you?", namePh: "Your name", language: "Language", theme: "Theme",
         light: "Light", dark: "Dark", themeTitle: "Color theme", personal: "Personalization", appearance: "Appearance", nameRow: "Name", notSet: "Not set", nameHint: "Eurix will use this name in greetings and replies.", soon: "soon", thinking: "Thinking...", thinkingLong: "Thinking, this may take up to a minute...",
@@ -547,7 +556,7 @@ function askModel(text, mid, mode, onWake, tries) {
 function send(text) {
   if (busy) return;
   var chat = active();
-  var mid = model, mode = imageMode ? "image" : null;
+  var mid = model, mode = imageMode ? "image" : (kbMode ? "kb" : null);
   var first = !chat.messages.some(function (m) { return m.role === "user"; });
   pendingHistory = chat.messages.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.text; }).slice(-30);
   chat.messages.push({ role: "user", text: text });
@@ -627,14 +636,20 @@ function setPlus(on) {
   $("plusMenu").classList.toggle("open", on);
   $("plusBtn").classList.toggle("open", on);
 }
-function setImageMode(on) {
-  imageMode = on;
-  $("modebar").classList.toggle("on", on);
-  promptEl.placeholder = on ? t("phImage") : t("placeholder");
+function curPlaceholder() { return imageMode ? t("phImage") : (kbMode ? t("phKb") : t("placeholder")); }
+function updModebar() {
+  $("bubbleImg").style.display = imageMode ? "inline-flex" : "none";
+  $("bubbleKb").style.display = kbMode ? "inline-flex" : "none";
+  $("modebar").classList.toggle("on", imageMode || kbMode);
+  promptEl.placeholder = curPlaceholder();
 }
+function setImageMode(on) { imageMode = on; if (on) kbMode = false; updModebar(); }
+function setKbMode(on) { kbMode = on; if (on) imageMode = false; updModebar(); }
 $("plusBtn").addEventListener("click", function (e) { e.stopPropagation(); setPlus(!$("plusMenu").classList.contains("open")); });
 $("pmImage").addEventListener("click", function () { setImageMode(true); setPlus(false); promptEl.focus(); });
+$("pmKb").addEventListener("click", function () { setKbMode(true); setPlus(false); promptEl.focus(); });
 $("modeClose").addEventListener("click", function () { setImageMode(false); });
+$("kbClose").addEventListener("click", function () { setKbMode(false); });
 document.addEventListener("click", function (e) { if (!$("plusMenu").contains(e.target)) setPlus(false); });
 
 promptEl.addEventListener("input", function () {
@@ -670,7 +685,7 @@ function applyLang() {
   document.documentElement.lang = settings.lang;
   document.querySelectorAll("[data-i]").forEach(function (el) { el.textContent = t(el.getAttribute("data-i")); });
   $("nameInput").placeholder = t("namePh");
-  promptEl.placeholder = imageMode ? t("phImage") : t("placeholder");
+  promptEl.placeholder = curPlaceholder();
   renderMenu(); renderSettings();
 }
 function refreshGreeting() {
@@ -775,59 +790,6 @@ setInterval(()=>{
 
 
 
-<style>
-.eurix-kb-pill{display:inline-flex;align-items:center;gap:6px;background:rgba(59,130,246,0.18);border:1px solid rgba(59,130,246,0.55);color:#60a5fa;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:500;margin:0 6px 6px 0;cursor:pointer;user-select:none}
-.eurix-kb-pill span{opacity:0.8;font-weight:700;margin-left:2px}
-</style>
-<script>
-window.addEventListener("DOMContentLoaded", () => {
-  const imgBtn = Array.from(document.querySelectorAll("button, div, span")).find(el => el.children.length === 0 && /сгенерировать изображение/i.test(el.textContent));
-  if (!imgBtn || !imgBtn.parentElement) return;
 
-  const kbBtn = imgBtn.cloneNode(true);
-  kbBtn.id = "kb-mode-btn";
-  kbBtn.textContent = "Поиск в базе данных";
-  imgBtn.parentElement.insertBefore(kbBtn, imgBtn.nextSibling);
-
-  // Контейнер для второй строчки чуть выше поля ввода (где появляется синий закруглённый тег)
-  const pillRow = document.createElement("div");
-  pillRow.id = "eurix-kb-pill-row";
-  pillRow.style.display = "none";
-  const inputBox = document.querySelector("textarea, input[type='text']");
-  const anchor = inputBox ? (inputBox.closest("form") || inputBox.parentElement) : imgBtn.parentElement;
-  anchor.parentElement.insertBefore(pillRow, anchor);
-
-  window._eurixKbActive = false;
-  const setKb = (val) => {
-    window._eurixKbActive = val;
-    if (val) {
-      // Снимаем тег генерации изображения, чтобы стоял только 1 тег!
-      const imgPill = Array.from(document.querySelectorAll("div, span, button")).find(el => el !== pillRow && el.children.length <= 1 && /генерация изображений/i.test(el.textContent) && el.offsetParent !== null);
-      if (imgPill) imgPill.click();
-      pillRow.style.display = "block";
-      pillRow.innerHTML = `<div class="eurix-kb-pill" title="Нажмите, чтобы убрать тег">Поиск в базе данных <span>✕</span></div>`;
-      pillRow.firstChild.onclick = () => setKb(false);
-    } else {
-      pillRow.style.display = "none";
-      pillRow.innerHTML = "";
-    }
-  };
-
-  kbBtn.addEventListener("click", (e) => { e.stopPropagation(); setKb(!window._eurixKbActive); });
-  imgBtn.addEventListener("click", () => { if (window._eurixKbActive) setKb(false); });
-
-  const origFetch = window.fetch;
-  window.fetch = async function(url, opts) {
-    if (typeof url === "string" && url.includes("/ask") && opts && opts.body && window._eurixKbActive) {
-      try {
-        const b = JSON.parse(opts.body);
-        b.mode = "kb";
-        opts.body = JSON.stringify(b);
-      } catch(e) {}
-    }
-    return origFetch.apply(this, arguments);
-  };
-});
-</script>
 
 </body></html>
