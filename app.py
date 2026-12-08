@@ -773,8 +773,6 @@ class NickelNet(Net):
         return th.strip(), html
 
 NICKEL = None
-_nw = load_pkl("nickel_weights.pkl")
-if _nw and "nickel.chars" in _nw: NICKEL = NickelNet(_nw)
 
 # ---------------- МОДЕЛИ ----------------
 # Чтобы добавить модель: положи pkl рядом и добавь вызов load_model(...) ниже.
@@ -810,6 +808,8 @@ load_model("cobalt", "cobalt_weights.pkl", "cobalt.", CobaltChat, act="relu")
 load_model("zinc", "zinc_weights.pkl", "zinc.", ZincChat, act="relu")
 _zw = load_pkl("zinc_weights.pkl")
 if _zw and "coder.chars" in _zw: ZINC_CODER = ZincCoderNet(_zw)
+_nw = load_pkl("nickel_weights.pkl")
+if _nw and "nickel.chars" in _nw: NICKEL = NickelNet(_nw)
 
 
 gp = os.path.join(HERE, "eurix_gen_weights.pkl")
