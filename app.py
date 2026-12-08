@@ -735,6 +735,47 @@ def memory_answer(text, history, mem, profile=None):
     return None
 
 
+
+class NickelNet(Net):
+    def __init__(self, allw):
+        super().__init__(allw, "nickel.", n_layer=6, n_head=6, act="gelu")
+        self.bpe_vocab = sorted(self.chars, key=len, reverse=True)
+    @staticmethod
+    def _to_bpe(s): return s.replace(" ", "Ġ").replace("\n", "Ċ")
+    @staticmethod
+    def _from_bpe(s): return s.replace("Ġ", " ").replace("Ċ", "\n")
+    def encode(self, s):
+        s = self._to_bpe(s); ids, i = [], 0
+        while i < len(s):
+            for tok in self.bpe_vocab:
+                if tok and s.startswith(tok, i):
+                    ids.append(self.stoi[tok]); i += len(tok); break
+            else: i += 1
+        return ids
+    def generate_game(self, query):
+        ids = self.encode(f"<user>{query.lower().strip()}</user>\n<think>\n")
+        cache = self.new_cache(); out, thinking = [], True
+        for step in range(950):
+            lg = self.next_logits(ids, cache, self.block)
+            p = softmax(lg / ((0.2 if step < 20 else 0.85) if thinking else 0.15))
+            nxt = int(np.random.choice(len(p), p=p)); tok = self.chars[nxt]
+            if tok == "<eos>": break
+            ids.append(nxt)
+            if tok == "</think>": thinking = False; continue
+            out.append(tok)
+            if "</script>" in self._from_bpe("".join(out)): break
+        raw = self._from_bpe("".join(out))
+        if "<canvas" in raw:
+            th, cd = raw.split("<canvas", 1)
+            cd = "<canvas" + cd[:cd.find("</script>") + 9]
+        else: th, cd = "", raw
+        html = f"<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><style>body{{margin:0;background:#09090b;display:flex;justify-content:center;align-items:center;height:100vh}}canvas{{border:2px solid #38bdf8;border-radius:8px}}</style></head><body>\n{cd.strip()}\n</body></html>"
+        return th.strip(), html
+
+NICKEL = None
+_nw = load_pkl("nickel_weights.pkl")
+if _nw and "nickel.chars" in _nw: NICKEL = NickelNet(_nw)
+
 # ---------------- МОДЕЛИ ----------------
 # Чтобы добавить модель: положи pkl рядом и добавь вызов load_model(...) ниже.
 MODELS = {}
@@ -818,6 +859,10 @@ def kb_answer(text):
 def answer(text, model_name, history=None, mode=None, name=None):
     if mode == "kb":
         return kb_answer(text)
+    if mode == "game":
+        if NICKEL is None: return {"pre": None, "text": "Положи nickel_weights.pkl рядом с сервером!"}
+        th, html = NICKEL.generate_game(text)
+        return {"pre": th or "Проектирую игру...", "text": f"```html\n{html}\n```"}
     g = gen_answer(text, force=(mode == "image"))
     if g is not None:
         return g

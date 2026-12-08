@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eurix</title>
+<style>
+:root{--bg:#fff;--surface:#f4f6f8;--surf2:#e9ecef;--hover:#ebeff3;--border:#e5e7eb;--bfocus:#cbd5e1;--text:#111827;--muted:#6b7280;--accent:#2563eb;--acct:#1d4ed8;--soft:#eff6ff;--accb:#93c5fd;--bg88:rgba(255,255,255,.88);--bg0:rgba(255,255,255,0);--pg:#f1f2f4;--card:#fff;color-scheme:light}
+:root[data-theme="dark"]{--bg:#0f1115;--surface:#1a1d24;--surf2:#262a33;--hover:#242833;--border:#2a2f3a;--bfocus:#3a4150;--text:#e8eaed;--muted:#9aa0ab;--accent:#3b82f6;--acct:#93c5fd;--soft:#15213a;--accb:#2b4a86;--bg88:rgba(15,17,21,.88);--bg0:rgba(15,17,21,0);--pg:#090b0e;--card:#171a20;color-scheme:dark}
+html,body,div,span,button,textarea,input,header,main,aside,form,p,label{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;display:flex;justify-content:center}
+.app{width:100%;max-width:480px;height:100dvh;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.topbar{position:relative;z-index:25;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}
+.left{display:flex;align-items:center;gap:4px}
+.icon-btn{width:38px;height:38px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.icon-btn:active{transform:scale(.95)}
+.picker{position:relative}
+.models-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border-radius:10px;border:none;background:transparent;color:var(--text);font-size:15px;font-weight:600;cursor:pointer}
+.models-btn:active{background:var(--surface)}
+.chev{display:inline-flex;transition:transform .2s}
+.picker.open .chev{transform:rotate(180deg)}
+.menu{position:absolute;top:calc(100% + 6px);left:0;width:250px;padding:6px;border-radius:14px;background:var(--bg);border:1px solid var(--border);box-shadow:0 12px 30px rgba(0,0,0,.08);opacity:0;visibility:hidden;transform:translateY(-5px);transition:opacity .15s,transform .15s,visibility .15s;z-index:35}
+.picker.open .menu{opacity:1;visibility:visible;transform:none}
+.opt{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--text);font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.opt:active{background:var(--surface)}
+.opt.active{background:var(--soft);border-color:var(--accb);color:var(--acct)}
+.opt.soon{color:var(--muted);font-weight:500;cursor:default}
+.opt.soon:active{background:transparent}
+.opt small{font-size:11.5px;color:var(--muted);font-weight:400}
+.check{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:var(--accent);color:#fff}
+.backdrop{position:fixed;inset:0;background:rgba(15,23,42,.28);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;z-index:40}
+.backdrop.open{opacity:1;visibility:visible}
+.drawer{position:fixed;top:0;left:0;width:min(300px,82vw);height:100dvh;background:var(--bg);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .22s;z-index:50;display:flex;flex-direction:column;padding:14px 12px}
+.drawer.open{transform:none}
+.dhead{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 12px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.dtitle{font-size:14px;font-weight:700}
+.dnew{padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer}
+.list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 10px;border-radius:11px;cursor:pointer}
+.item:active{background:var(--surface)}
+.item.active{background:var(--soft);color:var(--acct);font-weight:600}
+.item-title{flex:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rename-input{flex:1;min-width:0;padding:4px 8px;font-size:13.5px;font-family:inherit;border:1px solid var(--accent);border-radius:8px;outline:none;background:var(--bg);color:var(--text)}
+.rename-btn{width:26px;height:26px;border-radius:8px;border:none;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.stage{flex:1;position:relative;display:flex;flex-direction:column;min-height:0}
+.fade{position:sticky;top:0;height:44px;margin-bottom:-44px;background:linear-gradient(to bottom,var(--bg) 0%,var(--bg88) 45%,var(--bg0) 100%);pointer-events:none;z-index:10}
+.chat{flex:1;overflow-y:auto;padding:16px 16px 24px;display:flex;flex-direction:column;gap:18px}
+.msg{font-size:15px;line-height:1.55;word-wrap:break-word;white-space:pre-wrap;animation:in .16s ease}
+@keyframes in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.msg.user{align-self:flex-end;max-width:82%;padding:10px 14px;border-radius:18px;background:var(--surface)}
+.msg.bot{align-self:flex-start;width:100%;color:var(--text)}
+.msg.bot.wait{color:var(--muted)}
+.gimg{display:block;margin-top:8px;width:160px;height:160px;image-rendering:pixelated;border-radius:10px;background:#0a0f0f;cursor:zoom-in}
+.viewer{position:fixed;inset:0;z-index:60;background:rgba(10,15,25,.82);display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s}
+.viewer.open{opacity:1;visibility:visible}
+.vbox{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:min(86vw,420px)}
+.vimg{width:100%;aspect-ratio:1/1;image-rendering:pixelated;border-radius:14px;background:#0a0f0f;display:block}
+.vbtns{display:flex;justify-content:flex-end;gap:44px}
+.vbtn{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:12px;border:none;background:#fff;color:#111827;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.vbtn:active{transform:scale(.96)}
+.setbtn{display:flex;align-items:center;gap:10px;margin-top:8px;padding:11px 12px;border-radius:12px;border:none;border-top:1px solid var(--border);background:transparent;color:var(--text);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;width:100%}
+.setbtn:active{background:var(--surface)}
+.pages{position:fixed;inset:0;z-index:70;visibility:hidden}
+.pages.open{visibility:visible}
+.page{position:absolute;inset:0;background:var(--pg);display:flex;flex-direction:column;overflow:hidden;transform:translateX(100%);transition:transform .24s ease}
+.page.on{transform:none}
+.page.left{transform:translateX(-22%)}
+.phead,.pbody{width:100%;max-width:560px;margin:0 auto}
+.phead{display:flex;align-items:center;gap:14px;padding:16px 16px 10px;flex-shrink:0}
+.pback{width:44px;height:44px;border-radius:50%;border:none;background:var(--card);color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.pback:active{transform:scale(.94)}
+.ptitle{font-size:19px;font-weight:700}
+.pbody{flex:1;overflow-y:auto;padding:6px 16px 32px;display:flex;flex-direction:column;gap:14px}
+.sect{font-size:13px;font-weight:600;color:var(--muted);padding:12px 6px 0}
+.card{background:var(--card);border-radius:20px;overflow:hidden}
+.row{display:flex;align-items:center;gap:16px;width:100%;min-height:68px;padding:20px 18px;border:none;background:transparent;color:var(--text);font-family:inherit;text-align:left;cursor:pointer}
+.row+.row{border-top:1px solid var(--border)}
+.row:active{background:var(--surface)}
+.row .ri{display:inline-flex;color:var(--text);flex-shrink:0}
+.row .rtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.row .rt{font-size:17px;font-weight:500}
+.row .rs{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .rc{color:var(--muted);display:inline-flex}
+.row .rk{display:none;color:var(--accent)}
+.row.sel .rk{display:inline-flex}
+.fcard{padding:16px;display:flex;flex-direction:column;gap:10px}
+.flabel2{font-size:13px;color:var(--muted)}
+.fhint{font-size:13px;color:var(--muted);padding:0 6px}
+.tinput{padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:inherit;font-size:16px;outline:none}
+.tinput:focus{border-color:var(--accent);background:var(--card)}
+.pvgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;padding:18px}
+.pvbtn{border:none;background:transparent;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;font-family:inherit;color:var(--text);font-size:15px;padding:0}
+.pv{display:block;width:100%;aspect-ratio:1/1.2;border-radius:18px;padding:6px;border:3px solid transparent;box-sizing:border-box;transition:border-color .15s}
+.pvbtn.sel .pv{border-color:var(--accent)}
+.pvbtn.sel .pvl{color:var(--acct);font-weight:600}
+.pv-light{background:#e4e7ec}
+.pv-dark{background:#05070a}
+.pvin{display:flex;flex-direction:column;gap:7px;width:100%;height:100%;border-radius:13px;padding:11px 10px 10px;box-sizing:border-box}
+.pv-light .pvin{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.pv-dark .pvin{background:#14171d;box-shadow:0 0 0 1px #262b35}
+.pvin i{display:block;height:5px;border-radius:3px;width:62%}
+.pvin i+i{width:40%}
+.pvin u{display:block;align-self:flex-end;width:46%;height:14px;border-radius:8px;margin-top:3px;text-decoration:none}
+.pvin s{display:flex;align-items:center;justify-content:flex-end;margin-top:auto;height:20px;border-radius:10px;padding:0 3px;text-decoration:none}
+.pvin s b{display:block;width:13px;height:13px;border-radius:50%;background:var(--accent)}
+.pv-light i{background:#c3c8d0}
+.pv-light u{background:#eceff3}
+.pv-light s{background:#f1f3f6}
+.pv-dark i{background:#3a4150}
+.pv-dark u{background:#232833}
+.pv-dark s{background:#1d212a}
+.vclose{position:absolute;top:14px;right:14px;width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.16);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.down{position:absolute;right:16px;bottom:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--bg);color:var(--text);box-shadow:0 4px 14px rgba(0,0,0,.08);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;z-index:15}
+.down.visible{opacity:1;visibility:visible}
+.cwrap{position:relative;z-index:20;padding:8px 14px 14px;background:var(--bg)}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:7px 7px 7px 7px;border-radius:22px;background:var(--surface);border:1px solid var(--border)}
+.composer:focus-within{background:var(--bg);border-color:var(--bfocus)}
+.input{flex:1;border:none;outline:none;background:transparent;color:var(--text);font-family:inherit;font-size:15px;line-height:1.4;max-height:120px;resize:none;padding:5px 0}
+.input::placeholder{color:var(--muted)}
+.send{width:36px;height:36px;border-radius:50%;border:none;background:var(--surf2);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.send.has-text{background:#3b82f6;color:#000}
+.send:disabled{opacity:.6}
+.plus{width:36px;height:36px;border-radius:50%;border:none;background:var(--surf2);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .15s}
+.plus:active{transform:scale(.94)}
+.plus.open{transform:rotate(45deg)}
+.input{padding-left:4px}
+.plusmenu{position:absolute;left:14px;bottom:calc(100% - 2px);min-width:240px;padding:6px;border-radius:16px;background:var(--bg);border:1px solid var(--border);box-shadow:0 12px 30px rgba(0,0,0,.12);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .15s,transform .15s,visibility .15s;z-index:30}
+.plusmenu.open{opacity:1;visibility:visible;transform:none}
+.pm-item{width:100%;display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:11px;border:none;background:transparent;color:var(--text);font-family:inherit;font-size:14.5px;font-weight:500;text-align:left;cursor:pointer}
+.pm-item:active{background:var(--surface)}
+.modebar{display:none;margin:0 0 8px 4px}
+.modebar.on{display:flex}
+.bubble{display:inline-flex;align-items:center;gap:7px;padding:6px 8px 6px 11px;border-radius:999px;background:var(--soft);border:1px solid var(--accb);color:var(--acct);font-size:13px;font-weight:600;animation:in .16s ease}
+.bubble button{width:20px;height:20px;border-radius:50%;border:none;background:rgba(59,130,246,.2);color:var(--acct);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+@media (min-width:900px){
+  .app{max-width:820px}
+  .msg{font-size:16px}
+  .msg.user{max-width:75%}
+}
+</style>
+</head>
+<body>
+<div class="backdrop" id="backdrop"></div>
+
+<div class="viewer" id="viewer">
+  <button class="vclose" id="vclose" type="button" aria-label="Закрыть">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+  </button>
+  <div class="vbox" id="vbox">
+    <img class="vimg" id="vimg" alt="">
+    <div class="vbtns">
+      <button class="vbtn" id="vcopy" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        <span id="vcopyT" data-i="copy">Копировать</span>
+      </button>
+      <button class="vbtn" id="vdl" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><polyline points="7 11 12 16 17 11"/><path d="M5 21h14"/></svg>
+        <span data-i="download">Скачать</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer">
+  <div class="dhead"><span class="dtitle" data-i="chats">Чаты</span><button class="dnew" id="dnew" type="button" data-i="new">+ Новый</button></div>
+  <div class="list" id="list"></div>
+  <button class="setbtn" id="openSettings" type="button">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span data-i="settings">Настройки</span>
+  </button>
+</aside>
+
+<div class="pages" id="pages">
+  <section class="page" id="pgRoot">
+    <header class="phead"><button class="pback" type="button" data-back aria-label="Назад"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button><span class="ptitle" data-i="settings">Настройки</span></header>
+    <div class="pbody">
+      <div class="sect" data-i="personal">Персонализация</div>
+      <div class="card">
+        <button class="row" id="rowName" type="button">
+          <span class="ri"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg></span>
+          <span class="rtx"><span class="rt" data-i="nameRow">Имя</span><span class="rs" id="rowNameSub"></span></span><span class="rc"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
+        </button>
+        <button class="row" id="rowLang" type="button">
+          <span class="ri"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg></span>
+          <span class="rtx"><span class="rt" data-i="language">Язык</span><span class="rs" id="rowLangSub"></span></span><span class="rc"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
+        </button>
+      </div>
+      <div class="sect" data-i="appearance">Внешний вид</div>
+      <div class="card">
+        <button class="row" id="rowTheme" type="button">
+          <span class="ri"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
+          <span class="rtx"><span class="rt" data-i="themeTitle">Цветовая тема</span><span class="rs" id="rowThemeSub"></span></span><span class="rc"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="pgName">
+    <header class="phead"><button class="pback" type="button" data-back aria-label="Назад"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button><span class="ptitle" data-i="nameRow">Имя</span></header>
+    <div class="pbody">
+      <div class="card fcard">
+        <label class="flabel2" for="nameInput" data-i="askName">Как Eurix должен к вам обращаться?</label>
+        <input class="tinput" id="nameInput" type="text" maxlength="30" autocomplete="off">
+      </div>
+      <div class="fhint" data-i="nameHint"></div>
+    </div>
+  </section>
+
+  <section class="page" id="pgLang">
+    <header class="phead"><button class="pback" type="button" data-back aria-label="Назад"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button><span class="ptitle" data-i="language">Язык</span></header>
+    <div class="pbody">
+      <div class="card">
+        <button class="row" type="button" data-v="ru"><span class="rtx"><span class="rt">Русский</span></span><span class="rk"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 7"/></svg></span></button>
+        <button class="row" type="button" data-v="en"><span class="rtx"><span class="rt">English</span></span><span class="rk"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 7"/></svg></span></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="pgTheme">
+    <header class="phead"><button class="pback" type="button" data-back aria-label="Назад"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button><span class="ptitle" data-i="themeTitle">Цветовая тема</span></header>
+    <div class="pbody">
+      <div class="card">
+        <div class="pvgrid" id="pvGrid">
+          <button class="pvbtn" type="button" data-v="light"><span class="pv pv-light"><span class="pvin"><i></i><i></i><u></u><s><b></b></s></span></span><span class="pvl" data-i="light">Светлая</span></button>
+          <button class="pvbtn" type="button" data-v="dark"><span class="pv pv-dark"><span class="pvin"><i></i><i></i><u></u><s><b></b></s></span></span><span class="pvl" data-i="dark">Тёмная</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="left">
+      <button class="icon-btn" id="burger" type="button" aria-label="Чаты">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="picker" id="picker">
+        <button class="models-btn" id="modelsBtn" type="button"><span id="modelLabel">Eurix</span>
+          <span class="chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+        </button>
+        <div class="menu" id="menu"></div>
+      </div>
+    </div>
+    <button class="icon-btn" id="newChat" type="button" aria-label="Новый чат">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    </button>
+  </header>
+
+  <div class="stage">
+    <div class="fade"></div>
+    <main class="chat" id="chat"></main>
+    <button class="down" id="down" type="button" aria-label="Вниз">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+  </div>
+
+  <div class="cwrap">
+    <div class="plusmenu" id="plusMenu">
+      <button class="pm-item" id="pmImage" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>
+        <span data-i="genImage">Сгенерировать изображение</span>
+      </button>
+      <button class="pm-item" id="pmKb" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+        <span data-i="kbSearch">Поиск в базе данных</span>
+      </button>
+    </div>
+    <div class="modebar" id="modebar">
+      <span class="bubble" id="bubbleImg" style="display:none">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>
+        <span data-i="genMode">Генерация изображений</span>
+        <button id="modeClose" type="button" aria-label="Выключить"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+      </span>
+      <span class="bubble" id="bubbleKb" style="display:none">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+        <span data-i="kbMode">Поиск в базе данных</span>
+        <button id="kbClose" type="button" aria-label="Выключить"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+      </span>
+    </div>
+    <form class="composer" id="composer">
+      <button class="plus" id="plusBtn" type="button" aria-label="Меню">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <textarea class="input" id="prompt" rows="1" placeholder="Спросите что-нибудь..." autocomplete="off"></textarea>
+      <button class="send" id="send" type="submit" aria-label="Отправить">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+      </button>
+    </form>
+  </div>
+</div>
+
+<script>
+
+async function tryClientWiki(q) {
+    const low = q.toLowerCase().trim();
+    const known = ["привет","здравствуй","как дела","кто тебя","кто ты","сломаешься","смысл жизни","столица","где находится","марс","планета","сатурн","черная дыра","чёрная дыра","луны","факт","python","питон","переменная","нейросеть","загадк","города","переведи","по английски","по-английски","помнишь","обо мне","плохо","устал","оценку","поссорился","заболел","проиграл","легче","лампочка","время","книга","яма","рим","дублин","краков","варшава","сколько","сравни","было"];
+    if (known.some(k => low.includes(k)) || low.includes("ты")) return null;
+    if (!/^(загугли|найди|поищи|объясни|расскажи про|что такое|кто такой|кто такая|почему|зачем|как работает|когда появился)/i.test(low)) return null;
+    const stop = new Set(["загугли","найди","поищи","объясни","расскажи","про","о","об","что","такое","кто","такой","такая","почему","зачем","как","работает","когда","появился","это"]);
+    const words = low.replace(/[?!.,«»"()]/g, " ").split(/\s+/).filter(w => w.length > 1 && !stop.has(w));
+    if (!words.length) return null;
+    const term = encodeURIComponent(words.join(" "));
+    const parts = [];
+    try {
+        const r1 = await fetch(`https://wikidata.org{term}&language=ru&uselang=ru&limit=1&format=json&origin=*`);
+        const d1 = await r1.json();
+        if (d1.search && d1.search[0] && d1.search[0].description) {
+            parts.push(`1. Wikidata: ${d1.search[0].label || words.join(" ")} — ${d1.search[0].description}.`);
+        }
+    } catch (e) {}
+    try {
+        const r2 = await fetch(`https://wikipedia.org{term}&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&format=json&origin=*`);
+        const d2 = await r2.json();
+        const pages = d2.query && d2.query.pages ? Object.values(d2.query.pages) : [];
+        if (pages.length && pages[0].extract) {
+            const ext = pages[0].extract.split(". ").slice(0, 2).join(". ").trim();
+            parts.push(`${parts.length + 1}. Википедия (${pages[0].title}): ${ext}`);
+        }
+    } catch (e) {}
+    return parts.length ? "По данным:\n" + parts.join("\n") : null;
+}
+
+var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1";
+var $ = function (id) { return document.getElementById(id); };
+var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
+var busy = false, editingId = null, pendingHistory = [], imageMode = false, kbMode = false;
+
+/* ---------- СПИСОК МОДЕЛЕЙ: чтобы добавить новую, допиши строку ----------
+   id   - ключ на сервере (MODELS в app.py)
+   name - название в меню
+   soon - true: пока недоступна */
+var MODELS_UI = [
+  { id: "ferrumein14", name: "Ferrumein 0.2.9" },
+  { id: "cobalt",      name: "Cobalt 0.1.4.0" },
+  { id: "zinc",        name: "Zinc 0.5.35 Multi-Agent" },
+  { name: "Silver",   soon: true },
+  { name: "Tungsten", soon: true }
+];
+
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+/* ---------- настройки: имя, язык, тема ---------- */
+var SKEY = "eurix_settings_v1";
+var settings = { name: "", lang: "ru", theme: "light" };
+try { var _s = JSON.parse(load(SKEY)); if (_s) for (var _k in settings) if (typeof _s[_k] === "string") settings[_k] = _s[_k]; } catch (e) {}
+if (["light", "dark"].indexOf(settings.theme) < 0) settings.theme = "light";
+if (settings.lang !== "en") settings.lang = "ru";
+function saveSettings() { store(SKEY, JSON.stringify(settings)); }
+
+var T = {
+  ru: { chats: "Чаты", "new": "+ Новый", placeholder: "Спросите что-нибудь...", phImage: "Закат, дождь, домик, треугольник...",
+        genImage: "Сгенерировать изображение", genMode: "Генерация изображений", kbSearch: "Поиск в базе данных", kbMode: "Поиск в базе данных", phKb: "Что найти в базе? Например: шахматы", copy: "Копировать", copied: "Скопировано",
+        copyNo: "Не поддерживается", copyFail: "Не удалось", download: "Скачать", settings: "Настройки",
+        askName: "Как Eurix должен к вам обращаться?", namePh: "Ваше имя", language: "Язык", theme: "Тема",
+        light: "Светлая", dark: "Тёмная", themeTitle: "Цветовая тема", personal: "Персонализация", appearance: "Внешний вид", nameRow: "Имя", notSet: "Не указано", nameHint: "Eurix будет называть вас так в приветствиях и ответах.", soon: "скоро", thinking: "Думаю...", thinkingLong: "Думаю, это может занять до минуты...",
+        err: "Не получилось достучаться до модели. Попробуй ещё раз через минуту.", newChat: "Новый чат" },
+  en: { chats: "Chats", "new": "+ New", placeholder: "Ask anything...", phImage: "Sunset, rain, house, triangle...",
+        genImage: "Generate image", genMode: "Image generation", kbSearch: "Database search", kbMode: "Database search", phKb: "What to look up? E.g. chess", copy: "Copy", copied: "Copied",
+        copyNo: "Not supported", copyFail: "Failed", download: "Download", settings: "Settings",
+        askName: "What should Eurix call you?", namePh: "Your name", language: "Language", theme: "Theme",
+        light: "Light", dark: "Dark", themeTitle: "Color theme", personal: "Personalization", appearance: "Appearance", nameRow: "Name", notSet: "Not set", nameHint: "Eurix will use this name in greetings and replies.", soon: "soon", thinking: "Thinking...", thinkingLong: "Thinking, this may take up to a minute...",
+        err: "Couldn't reach the model. Try again in a minute.", newChat: "New chat" }
+};
+function t(k) { return (T[settings.lang] || T.ru)[k] || T.ru[k] || k; }
+
+function findModel(id) {
+  for (var i = 0; i < MODELS_UI.length; i++) if (MODELS_UI[i].id === id) return MODELS_UI[i];
+  return MODELS_UI[0];
+}
+var model = findModel(load(MKEY)).id;
+
+function hello() {
+  var n = settings.name, nm = findModel(model).name;
+  if (settings.lang === "en")
+    return (n ? "Hi, " + n + "! " : "Hi! ") + "I'm " + nm + ". Chat with me, ask a sum (73 x 23, 399393 + 202) or say «меня зовут ...» and I'll remember it. I answer in Russian.";
+  return (n ? "Привет, " + n + "! " : "Привет! ") + "Я " + nm + ". Можешь поговорить со мной, спросить пример (73 x 23, 399393 + 202) или сказать: меня зовут ... Я запомню.";
+}
+
+function newChat() {
+  return {
+    id: "c" + Date.now() + Math.random().toString(36).slice(2, 6),
+    title: t("newChat"), custom: false,
+    messages: [{ role: "bot", text: hello() }]
+  };
+}
+
+var state = (function () {
+  try {
+    var p = JSON.parse(load(KEY));
+    if (p && p.chats && p.chats.length) return p;
+  } catch (e) {}
+  var f = newChat();
+  return { chats: [f], active: f.id };
+})();
+
+function save() { store(KEY, JSON.stringify(state)); }
+function active() {
+  for (var i = 0; i < state.chats.length; i++) if (state.chats[i].id === state.active) return state.chats[i];
+  return state.chats[0];
+}
+
+function toBottom(smooth) { chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: smooth ? "smooth" : "auto" }); }
+function updDown() { $("down").classList.toggle("visible", chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight > 80); }
+chatEl.addEventListener("scroll", updDown);
+$("down").addEventListener("click", function () { toBottom(true); });
+
+/* ---------- блоки кода с кнопкой "Копировать" ---------- */
+var COPY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+var CHECK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+function copyText(txt, done) {
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta); done();
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+  else fallback();
+}
+function makeCodeBlock(code, lang) {
+  var wrap = document.createElement("div"); wrap.className = "code-wrap";
+  var head = document.createElement("div"); head.className = "code-head";
+  var label = document.createElement("span"); label.textContent = lang || "code";
+  var btn = document.createElement("button"); btn.type = "button"; btn.className = "code-copy";
+  btn.innerHTML = COPY_SVG; btn.title = "Copy"; btn.setAttribute("aria-label", "Copy");
+  btn.addEventListener("click", function () {
+    copyText(code, function () {
+      btn.innerHTML = CHECK_SVG;
+      setTimeout(function () { btn.innerHTML = COPY_SVG; }, 1500);
+    });
+  });
+  head.appendChild(label); head.appendChild(btn);
+  var pre = document.createElement("pre"); pre.className = "code-pre";
+  var c = document.createElement("code"); c.textContent = code; pre.appendChild(c);
+  wrap.appendChild(head); wrap.appendChild(pre);
+  return wrap;
+}
+function addText(el, s) { if (s) el.appendChild(document.createTextNode(s)); }
+function renderRich(el, text) {
+  var re = /```([\w+#-]*)[ \t]*\n?([\s\S]*?)(```|$)/g, last = 0, m, found = false;
+  while ((m = re.exec(text)) !== null) {
+    if (m[0] === "") { re.lastIndex++; continue; }
+    found = true;
+    addText(el, text.slice(last, m.index).replace(/\n+$/, ""));
+    el.appendChild(makeCodeBlock(m[2].replace(/\n+$/, ""), m[1]));
+    last = m.index + m[0].length;
+  }
+  if (found) { addText(el, text.slice(last).replace(/^\n+/, "")); return; }
+  /* код без ``` (как отдаёт бот): ищем первую строку, похожую на код */
+  var lines = text.split("\n");
+  var idx = lines.findIndex(function (l) { return /^(for |while |if .*:$|import |from .+ import |def |class |print\(|[a-z_][a-z_0-9]* = )/.test(l.trim()); });
+  if (lines.length > 1 && idx !== -1) {
+    addText(el, lines.slice(0, idx).join("\n").replace(/\n+$/, ""));
+    el.appendChild(makeCodeBlock(lines.slice(idx).join("\n"), "python"));
+  } else el.textContent = text;
+}
+
+function renderMessages() {
+  chatEl.innerHTML = "";
+  active().messages.forEach(function (m) {
+    var el = document.createElement("div");
+    el.className = "msg " + m.role + (m.wait ? " wait" : "");
+    if (m.role === "bot" && !m.wait) renderRich(el, m.text); else el.textContent = m.text;
+    if (m.image) {
+      var im = document.createElement("img");
+      im.className = "gimg"; im.src = m.image; im.alt = "";
+      im.addEventListener("click", function () { openViewer(m.image); });
+      el.appendChild(im);
+    }
+    chatEl.appendChild(el);
+  });
+  toBottom(false);
+  updDown();
+}
+
+/* ---------- меню моделей ---------- */
+function renderMenu() {
+  var box = $("menu");
+  box.innerHTML = "";
+  MODELS_UI.forEach(function (m) {
+    var d = document.createElement("div");
+    var on = !m.soon && m.id === model;
+    d.className = "opt" + (on ? " active" : "") + (m.soon ? " soon" : "");
+    var n = document.createElement("span");
+    n.textContent = m.name;
+    d.appendChild(n);
+    if (m.soon) {
+      var s = document.createElement("small");
+      s.textContent = t("soon");
+      d.appendChild(s);
+    } else if (on) {
+      var c = document.createElement("span");
+      c.className = "check"; c.textContent = "✓";
+      d.appendChild(c);
+      d.addEventListener("click", function () { $("picker").classList.remove("open"); });
+    } else {
+      d.addEventListener("click", function () { setModel(m.id); });
+    }
+    box.appendChild(d);
+  });
+}
+
+function setModel(id) {
+  model = id;
+  store(MKEY, id);
+  renderMenu();
+  $("picker").classList.remove("open");
+  var chat = active();
+  /* если в чате ещё нет сообщений пользователя - обновим приветствие */
+  if (!chat.messages.some(function (m) { return m.role === "user"; })) {
+    chat.messages = [{ role: "bot", text: hello() }];
+    save(); renderMessages();
+  }
+}
+
+function openDrawer(on) {
+  $("drawer").classList.toggle("open", on);
+  $("backdrop").classList.toggle("open", on);
+  if (!on) { editingId = null; renderList(); }
+}
+$("burger").addEventListener("click", function () { openDrawer(true); });
+$("backdrop").addEventListener("click", function () { openDrawer(false); });
+
+function addChat() {
+  var f = newChat();
+  state.chats.unshift(f);
+  state.active = f.id;
+  save(); renderAll(); openDrawer(false); promptEl.focus();
+}
+$("newChat").addEventListener("click", addChat);
+$("dnew").addEventListener("click", addChat);
+
+$("modelsBtn").addEventListener("click", function (e) { e.stopPropagation(); $("picker").classList.toggle("open"); });
+document.addEventListener("click", function (e) { if (!$("picker").contains(e.target)) $("picker").classList.remove("open"); });
+
+function renderList() {
+  var box = $("list");
+  box.innerHTML = "";
+  state.chats.forEach(function (c) {
+    var item = document.createElement("div");
+    item.className = "item" + (c.id === state.active ? " active" : "");
+    if (editingId === c.id) {
+      var inp = document.createElement("input");
+      inp.className = "rename-input"; inp.value = c.title;
+      var done = function () {
+        var v = inp.value.trim();
+        if (v) { c.title = v; c.custom = true; }
+        editingId = null; save(); renderList();
+      };
+      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); done(); } });
+      inp.addEventListener("blur", done);
+      item.appendChild(inp); box.appendChild(item);
+      setTimeout(function () { inp.focus(); inp.select(); }, 0);
+      return;
+    }
+    var t = document.createElement("span");
+    t.className = "item-title"; t.textContent = c.title;
+    item.addEventListener("click", function () { state.active = c.id; save(); renderAll(); openDrawer(false); });
+    var rb = document.createElement("button");
+    rb.className = "rename-btn"; rb.type = "button"; rb.setAttribute("aria-label", "Переименовать");
+    rb.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+    rb.addEventListener("click", function (e) { e.stopPropagation(); editingId = c.id; renderList(); });
+    item.appendChild(t); item.appendChild(rb); box.appendChild(item);
+  });
+}
+
+function renderAll() { renderMessages(); renderList(); renderMenu(); updSend(); }
+function updSend() { sendBtn.classList.toggle("has-text", promptEl.value.trim().length > 0); }
+
+/* ---------- связь с моделью ---------- */
+var DEFAULT_API = "https://eurix.onrender.com";
+var apiUrl = (location.protocol.indexOf("http") === 0 ? location.origin : DEFAULT_API);
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+function askOnce(text, mid, mode) {
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 90000);
+  return fetch(apiUrl + "/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: text, model: mid, mode: mode, name: settings.name, history: pendingHistory }),
+    signal: ctrl.signal
+  }).then(function (r) {
+    clearTimeout(timer);
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.json();
+  }).catch(function (e) { clearTimeout(timer); throw e; });
+}
+
+function askModel(text, mid, mode, onWake, tries) {
+  var wt = onWake ? setTimeout(onWake, 8000) : null;
+  var left = tries || 3;
+  function attempt() {
+    return askOnce(text, mid, mode).catch(function (e) {
+      left -= 1;
+      if (left <= 0) throw e;
+      return sleep(3000).then(attempt);
+    });
+  }
+  return attempt().then(function (d) { clearTimeout(wt); return d; },
+                        function (e) { clearTimeout(wt); throw e; });
+}
+
+function send(text) {
+  if (busy) return;
+  var chat = active();
+  var mid = model, mode = imageMode ? "image" : (kbMode ? "kb" : null);
+  var first = !chat.messages.some(function (m) { return m.role === "user"; });
+  pendingHistory = chat.messages.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.text; }).slice(-30);
+  chat.messages.push({ role: "user", text: text });
+  if (first && !chat.custom) chat.title = text.length > 36 ? text.slice(0, 36) + "…" : text;
+  var bot = { role: "bot", text: t("thinking"), wait: true };
+  chat.messages.push(bot);
+  save(); renderAll();
+
+  busy = true; sendBtn.disabled = true;
+  askModel(text, mid, mode, function () { bot.text = t("thinkingLong"); renderMessages(); }).then(function (d) {
+    if (d.pre) {
+      bot.text = d.pre; renderMessages();
+      return sleep(2000).then(function () { return d; });
+    }
+    return d;
+  }).then(function (d) {
+    bot.text = d.text || "(пустой ответ)";
+    if (d.image) bot.image = d.image;
+    bot.wait = false;
+  }).catch(function () {
+    bot.text = t("err");
+    bot.wait = false;
+  }).then(function () {
+    busy = false; sendBtn.disabled = false;
+    save(); renderMessages();
+  });
+}
+
+/* ---------- просмотр картинки: копировать / скачать ---------- */
+var viewSrc = "";
+function openViewer(src) {
+  viewSrc = src;
+  $("vimg").src = src;
+  $("vcopyT").textContent = t("copy");
+  $("viewer").classList.add("open");
+}
+function closeViewer() { $("viewer").classList.remove("open"); }
+$("vclose").addEventListener("click", closeViewer);
+$("viewer").addEventListener("click", function (e) { if (!$("vbox").contains(e.target) && e.target !== $("vclose")) closeViewer(); });
+
+/* 20x20 -> 512x512 без размытия, на выходе PNG-blob */
+function bigPng(src, size) {
+  return new Promise(function (res, rej) {
+    var img = new Image();
+    img.onload = function () {
+      var c = document.createElement("canvas");
+      c.width = c.height = size;
+      var g = c.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, 0, 0, size, size);
+      c.toBlob(function (b) { b ? res(b) : rej(new Error("blob")); }, "image/png");
+    };
+    img.onerror = rej;
+    img.src = src;
+  });
+}
+$("vdl").addEventListener("click", function () {
+  bigPng(viewSrc, 512).then(function (b) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(b);
+    a.download = "eurix-image.png";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }).catch(function () {});
+});
+$("vcopy").addEventListener("click", function () {
+  var done = function (s) { $("vcopyT").textContent = s; setTimeout(function () { $("vcopyT").textContent = t("copy"); }, 1600); };
+  if (!(navigator.clipboard && window.ClipboardItem)) { done(t("copyNo")); return; }
+  var p = bigPng(viewSrc, 512).then(function (b) { return new ClipboardItem({ "image/png": b }); });
+  p.then(function (item) { return navigator.clipboard.write([item]); })
+   .then(function () { done(t("copied")); })
+   .catch(function () { done(t("copyFail")); });
+});
+
+/* ---------- меню "+" и режим генерации изображений ---------- */
+function setPlus(on) {
+  $("plusMenu").classList.toggle("open", on);
+  $("plusBtn").classList.toggle("open", on);
+}
+function curPlaceholder() { return imageMode ? t("phImage") : (kbMode ? t("phKb") : t("placeholder")); }
+function updModebar() {
+  $("bubbleImg").style.display = imageMode ? "inline-flex" : "none";
+  $("bubbleKb").style.display = kbMode ? "inline-flex" : "none";
+  $("modebar").classList.toggle("on", imageMode || kbMode);
+  promptEl.placeholder = curPlaceholder();
+}
+function setImageMode(on) { imageMode = on; if (on) kbMode = false; updModebar(); }
+function setKbMode(on) { kbMode = on; if (on) imageMode = false; updModebar(); }
+$("plusBtn").addEventListener("click", function (e) { e.stopPropagation(); setPlus(!$("plusMenu").classList.contains("open")); });
+$("pmImage").addEventListener("click", function () { setImageMode(true); setPlus(false); promptEl.focus(); });
+$("pmKb").addEventListener("click", function () { setKbMode(true); setPlus(false); promptEl.focus(); });
+$("modeClose").addEventListener("click", function () { setImageMode(false); });
+$("kbClose").addEventListener("click", function () { setKbMode(false); });
+document.addEventListener("click", function (e) { if (!$("plusMenu").contains(e.target)) setPlus(false); });
+
+promptEl.addEventListener("input", function () {
+  promptEl.style.height = "auto";
+  promptEl.style.height = Math.min(promptEl.scrollHeight, 120) + "px";
+  updSend();
+});
+promptEl.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("composer").requestSubmit(); }
+});
+$("composer").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var text = promptEl.value.trim();
+  if (!text) return;
+  promptEl.value = ""; promptEl.style.height = "auto"; updSend();
+  send(text);
+});
+
+/* если сервер не знает модель (нет pkl) - пометим как "скоро" */
+/* ---------- настройки: полноэкранные страницы ---------- */
+function applyTheme() {
+  document.documentElement.setAttribute("data-theme", settings.theme);
+}
+function renderSettings() {
+  var n = settings.name;
+  $("rowNameSub").textContent = n || t("notSet");
+  $("rowLangSub").textContent = settings.lang === "en" ? "English" : "Русский";
+  $("rowThemeSub").textContent = t(settings.theme);
+  document.querySelectorAll("#pgLang .row").forEach(function (b) { b.classList.toggle("sel", b.dataset.v === settings.lang); });
+  document.querySelectorAll("#pvGrid .pvbtn").forEach(function (b) { b.classList.toggle("sel", b.dataset.v === settings.theme); });
+}
+function applyLang() {
+  document.documentElement.lang = settings.lang;
+  document.querySelectorAll("[data-i]").forEach(function (el) { el.textContent = t(el.getAttribute("data-i")); });
+  $("nameInput").placeholder = t("namePh");
+  promptEl.placeholder = curPlaceholder();
+  renderMenu(); renderSettings();
+}
+function refreshGreeting() {
+  state.chats.forEach(function (c) {
+    if (c.messages.length === 1 && c.messages[0].role === "bot") c.messages[0].text = hello();
+  });
+  save(); renderMessages();
+}
+
+var navStack = [];
+function openSettings() {
+  document.querySelectorAll(".page").forEach(function (p) { p.classList.remove("on", "left"); });
+  navStack = ["pgRoot"];
+  renderSettings();
+  $("pages").classList.add("open");
+  void $("pgRoot").offsetWidth;
+  $("pgRoot").classList.add("on");
+  openDrawer(false);
+}
+function navTo(id) {
+  var cur = $(navStack[navStack.length - 1]);
+  cur.classList.remove("on"); cur.classList.add("left");
+  navStack.push(id);
+  if (id === "pgName") $("nameInput").value = settings.name;
+  void $(id).offsetWidth;
+  $(id).classList.add("on");
+}
+function navBack() {
+  if (navStack.length > 1) {
+    var cur = $(navStack.pop()), prev = $(navStack[navStack.length - 1]);
+    cur.classList.remove("on");
+    prev.classList.remove("left"); prev.classList.add("on");
+    renderSettings();
+  } else {
+    $("pgRoot").classList.remove("on");
+    openDrawer(true);
+    setTimeout(function () { if (navStack.length === 1) $("pages").classList.remove("open"); }, 260);
+  }
+}
+document.querySelectorAll("[data-back]").forEach(function (b) { b.addEventListener("click", navBack); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("pages").classList.contains("open")) navBack(); });
+$("openSettings").addEventListener("click", openSettings);
+$("rowName").addEventListener("click", function () { navTo("pgName"); });
+$("rowLang").addEventListener("click", function () { navTo("pgLang"); });
+$("rowTheme").addEventListener("click", function () { navTo("pgTheme"); });
+$("nameInput").addEventListener("input", function () {
+  settings.name = $("nameInput").value.trim().slice(0, 30);
+  saveSettings(); renderSettings(); refreshGreeting();
+});
+document.querySelectorAll("#pgLang .row").forEach(function (b) {
+  b.addEventListener("click", function () { settings.lang = b.dataset.v; saveSettings(); applyLang(); refreshGreeting(); });
+});
+document.querySelectorAll("#pvGrid .pvbtn").forEach(function (b) {
+  b.addEventListener("click", function () { settings.theme = b.dataset.v; saveSettings(); applyTheme(); renderSettings(); });
+});
+applyTheme(); applyLang();
+
+
+fetch(apiUrl + "/models").then(function (r) { return r.json(); }).then(function (list) {
+  MODELS_UI.forEach(function (m) { if (m.id && list.indexOf(m.id) < 0) m.soon = true; });
+  if (findModel(model).soon) model = MODELS_UI[0].id;
+  renderMenu();
+}).catch(function () {});
+
+renderAll();
+</script>
+
+<style>
+.code-wrap{background:#0d1117;border:1px solid rgba(255,255,255,0.10);border-radius:12px;margin:10px 0;overflow:hidden;white-space:normal;text-align:left}
+.code-head{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 14px;background:#161b22;border-bottom:1px solid rgba(255,255,255,0.08);font:12px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#8b949e}
+.code-copy{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;color:#c9d1d9;border-radius:8px;padding:6px 10px;cursor:pointer;font:12px/1 inherit;font-family:inherit}
+.code-copy:hover{background:rgba(255,255,255,0.10)}
+.code-pre{margin:0;padding:12px 14px;overflow-x:auto;white-space:pre;color:#e6edf3;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
+.code-pre code{font:inherit;background:none;padding:0}
+</style>
+
+
+
+
+
+
+
+
+
+</body></html>
