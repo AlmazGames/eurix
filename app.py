@@ -203,6 +203,18 @@ class ZincChat(Net):
         self.pending_game = None
         self.smile_streak = self.heart_streak = self.name_turn_cd = 0
         self.asked_mood = self.awaiting_clarify = False
+    def step_logits(self, tok, pos, cache):
+        x = self.w["tok.weight"][tok] + self.w["pos.weight"][pos]; C = x.shape[0]; hs = C // self.n_head
+        for i in range(self.n_layer):
+            p = f"blocks.{i}"; qkv = self.lin(x[None, :], p + ".attn.qkv")[0]
+            q, kn, vn = qkv[:C].reshape(self.n_head, hs), qkv[C:2*C].reshape(self.n_head, 1, hs), qkv[2*C:].reshape(self.n_head, 1, hs)
+            cache[i][0] = kn if cache[i][0] is None else np.concatenate([cache[i][0], kn], axis=1)
+            cache[i][1] = vn if cache[i][1] is None else np.concatenate([cache[i][1], vn], axis=1)
+            K, V = cache[i]; a = softmax((K @ q[:, :, None])[:, :, 0] / np.sqrt(hs))
+            o = (a[:, None, :] @ V)[:, 0, :].reshape(C)
+            x = self.ln(x[None, :] + self.lin(o[None, :], p + ".attn.proj"), p + ".ln1")[0]
+            x = self.ln(x[None, :] + self.lin(self.act(self.lin(x[None, :], p + ".ff.0")), p + ".ff.2"), p + ".ln2")[0]
+        return self.lin(self.ln(x[None, :], "ln"), "head")[0]
     def last_logits(self, ids):
         T = len(ids); x = self.w["tok.weight"][ids] + self.w["pos.weight"][:T]; C = x.shape[1]; hs = C // self.n_head
         mask = np.triu(np.ones((T, T)), 1).astype(bool)
@@ -268,9 +280,9 @@ class ZincChat(Net):
             return (t, d_c)
         return None
     def run_gen(self, prompt, is_st=True, temp=0.85, max_new=95):
-        ids = self.encode(prompt)[-140:]; out = []
+        ids = self.encode(prompt)[-140:]; out = []; cache = self.new_cache()
         for si in range(max_new):
-            lg = self.last_logits(ids[-140:])
+            lg = self.next_logits(ids, cache, self.block)
             for bad_tok in ["[TOPIC_NAME]", "[TOPIC_TEXT]", "[TOPIC_WORD]", "[GAME_NAME]", "[GAME_DESC]", "[DATE_ANS]", "[MEM_QUOTE]", "[MOOD_W]", "[AGE]"]:
                 if bad_tok in self.stoi and bad_tok not in prompt and not any(k in prompt for k in ["тема", "свободный", "игра", "дата", "[MEM_", "[RECALL_", "веткауточни", "[AGE]"]):
                     lg[self.stoi[bad_tok]] = -1e9
