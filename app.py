@@ -739,7 +739,7 @@ def memory_answer(text, history, mem, profile=None):
 class NickelNet(Net):
     def __init__(self, allw):
         super().__init__(allw, "nickel.", n_layer=6, n_head=6, act="gelu")
-        self.bpe_vocab = sorted(self.chars, key=len, reverse=True)
+        self.bpe_vocab = sorted([c for c in self.chars if isinstance(c, str) and c], key=len, reverse=True)
     @staticmethod
     def _to_bpe(s): return s.replace(" ", "Ġ").replace("\n", "Ċ")
     @staticmethod
