@@ -265,6 +265,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
         <span data-i="kbSearch">Поиск в базе данных</span>
       </button>
+      <button class="pm-item" id="pmGame" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg><span data-i="gameGen">Создать игру</span></button>
     </div>
     <div class="modebar" id="modebar">
       <span class="bubble" id="bubbleImg" style="display:none">
@@ -277,6 +278,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;b
         <span data-i="kbMode">Поиск в базе данных</span>
         <button id="kbClose" type="button" aria-label="Выключить"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
       </span>
+      <span class="bubble" id="bubbleGame" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg><span data-i="gameMode">Создание игры</span><button id="gameClose" type="button" aria-label="Выключить"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button></span>
     </div>
     <form class="composer" id="composer">
       <button class="plus" id="plusBtn" type="button" aria-label="Меню">
@@ -324,7 +326,7 @@ async function tryClientWiki(q) {
 var KEY = "eurix_chats_v1", MKEY = "eurix_model_v1";
 var $ = function (id) { return document.getElementById(id); };
 var chatEl = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
-var busy = false, editingId = null, pendingHistory = [], imageMode = false, kbMode = false;
+var busy = false, editingId = null, pendingHistory = [], imageMode = false, kbMode = false, gameMode = false;
 
 /* ---------- СПИСОК МОДЕЛЕЙ: чтобы добавить новую, допиши строку ----------
    id   - ключ на сервере (MODELS в app.py)
@@ -351,12 +353,12 @@ function saveSettings() { store(SKEY, JSON.stringify(settings)); }
 
 var T = {
   ru: { chats: "Чаты", "new": "+ Новый", placeholder: "Спросите что-нибудь...", phImage: "Закат, дождь, домик, треугольник...",
-        genImage: "Сгенерировать изображение", genMode: "Генерация изображений", kbSearch: "Поиск в базе данных", kbMode: "Поиск в базе данных", phKb: "Что найти в базе? Например: шахматы", copy: "Копировать", copied: "Скопировано",
+        genImage: "Сгенерировать изображение", genMode: "Генерация изображений", kbSearch: "Поиск в базе данных", kbMode: "Поиск в базе данных", phKb: "Что найти в базе? Например: шахматы", gameGen: "Создать игру", gameMode: "Создание игры", phGame: "Опиши игру, например: танк или змейка", copy: "Копировать", copied: "Скопировано",
         copyNo: "Не поддерживается", copyFail: "Не удалось", download: "Скачать", settings: "Настройки",
         askName: "Как Eurix должен к вам обращаться?", namePh: "Ваше имя", language: "Язык", theme: "Тема",
         light: "Светлая", dark: "Тёмная", themeTitle: "Цветовая тема", personal: "Персонализация", appearance: "Внешний вид", nameRow: "Имя", notSet: "Не указано", nameHint: "Eurix будет называть вас так в приветствиях и ответах.", soon: "скоро", thinking: "Думаю...", thinkingLong: "Думаю, это может занять до минуты...",
         err: "Не получилось достучаться до модели. Попробуй ещё раз через минуту.", newChat: "Новый чат" },
-  en: { chats: "Chats", "new": "+ New", placeholder: "Ask anything...", phImage: "Sunset, rain, house, triangle...",
+  en: { chats: "Chats", "new": "+ New", placeholder: "Ask anything...", phImage: "Sunset, rain, house, triangle...", gameGen: "Create game", gameMode: "Game creation", phGame: "Describe game, e.g. tank or snake",
         genImage: "Generate image", genMode: "Image generation", kbSearch: "Database search", kbMode: "Database search", phKb: "What to look up? E.g. chess", copy: "Copy", copied: "Copied",
         copyNo: "Not supported", copyFail: "Failed", download: "Download", settings: "Settings",
         askName: "What should Eurix call you?", namePh: "Your name", language: "Language", theme: "Theme",
@@ -608,7 +610,7 @@ function askModel(text, mid, mode, onWake, tries) {
 function send(text) {
   if (busy) return;
   var chat = active();
-  var mid = model, mode = imageMode ? "image" : (kbMode ? "kb" : null);
+  var mid = model, mode = imageMode ? "image" : (kbMode ? "kb" : (gameMode ? "game" : null));
   var first = !chat.messages.some(function (m) { return m.role === "user"; });
   pendingHistory = chat.messages.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.text; }).slice(-30);
   chat.messages.push({ role: "user", text: text });
@@ -688,20 +690,23 @@ function setPlus(on) {
   $("plusMenu").classList.toggle("open", on);
   $("plusBtn").classList.toggle("open", on);
 }
-function curPlaceholder() { return imageMode ? t("phImage") : (kbMode ? t("phKb") : t("placeholder")); }
+function curPlaceholder() { return imageMode ? t("phImage") : (kbMode ? t("phKb") : (gameMode ? t("phGame") : t("placeholder"))); }
 function updModebar() {
   $("bubbleImg").style.display = imageMode ? "inline-flex" : "none";
-  $("bubbleKb").style.display = kbMode ? "inline-flex" : "none";
-  $("modebar").classList.toggle("on", imageMode || kbMode);
+  $("bubbleKb").style.display = kbMode ? "inline-flex" : "none"; $("bubbleGame").style.display = gameMode ? "inline-flex" : "none";
+  $("modebar").classList.toggle("on", imageMode || kbMode || gameMode);
   promptEl.placeholder = curPlaceholder();
 }
-function setImageMode(on) { imageMode = on; if (on) kbMode = false; updModebar(); }
-function setKbMode(on) { kbMode = on; if (on) imageMode = false; updModebar(); }
+function setImageMode(on) { imageMode = on; if (on) kbMode = false, gameMode = false; updModebar(); }
+function setKbMode(on) { kbMode = on; if (on) { imageMode = false; gameMode = false; } updModebar(); }
+function setGameMode(on) { gameMode = on; if (on) { imageMode = false; kbMode = false; } updModebar(); }
 $("plusBtn").addEventListener("click", function (e) { e.stopPropagation(); setPlus(!$("plusMenu").classList.contains("open")); });
 $("pmImage").addEventListener("click", function () { setImageMode(true); setPlus(false); promptEl.focus(); });
 $("pmKb").addEventListener("click", function () { setKbMode(true); setPlus(false); promptEl.focus(); });
 $("modeClose").addEventListener("click", function () { setImageMode(false); });
 $("kbClose").addEventListener("click", function () { setKbMode(false); });
+$("pmGame").addEventListener("click", function () { setGameMode(true); setPlus(false); promptEl.focus(); });
+$("gameClose").addEventListener("click", function () { setGameMode(false); });
 document.addEventListener("click", function (e) { if (!$("plusMenu").contains(e.target)) setPlus(false); });
 
 promptEl.addEventListener("input", function () {
